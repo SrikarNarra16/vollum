@@ -55,6 +55,7 @@ from scipy.optimize import least_squares, minimize
 from vollum._dates import DateLike, as_datetime, iso
 from vollum._typing import ArrayLike, FloatArray, as_float_array
 from vollum.arbitrage import MAX_WING_SLOPE, ButterflyReport, durrleman_g, scan_butterfly
+from vollum.density import Density, default_strikes, density_from_smile
 
 if TYPE_CHECKING:
     from vollum.iv import ImpliedVols
@@ -333,6 +334,36 @@ class SVISmile:
         region as strikes.
         """
         return self.params.check_arbitrage(forward=self.forward, tolerance=tolerance)
+
+    def density(self, strikes: ArrayLike | None = None) -> Density:
+        """The risk-neutral density of the underlying at this expiry.
+
+        Computed exactly from the smile's derivatives; see :mod:`vollum.density`. It is
+        negative wherever the smile has butterfly arbitrage.
+
+        Args:
+            strikes: Where to evaluate it. By default, 401 strikes evenly spaced in
+                log-moneyness from the 0.01% quantile to the 99.99% quantile.
+
+        Returns:
+            A :class:`~vollum.Density`.
+        """
+        if strikes is None:
+            strike = default_strikes(self.forward, self.params.derivatives)
+        else:
+            strike = as_float_array(strikes)
+        pdf, cdf = density_from_smile(
+            strike, self.forward, *self.params.derivatives(self.log_moneyness(strike))
+        )
+        return Density(
+            expiry=self.expiry,
+            time=self.time,
+            forward=self.forward,
+            discount=self.discount,
+            strike=strike,
+            pdf=pdf,
+            cdf=cdf,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """The fit as plain Python types, ready for JSON."""

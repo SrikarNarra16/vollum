@@ -9,6 +9,11 @@ steps from quotes to a smile:
   what it dropped and why.
 - Forwards and discount factors for each expiry from put–call parity.
 - A raw SVI fit for each expiry and a butterfly arbitrage check of the fitted smile.
+- An SSVI surface fitted across every expiry at once, free of static arbitrage by
+  construction, with a calendar arbitrage check between expiries.
+- The risk-neutral density at any expiry, exactly from the smile's derivatives.
+- A sample chain to try it all on (:mod:`vollum.data`) and plots in the house style
+  (:mod:`vollum.plot`, with the ``plot`` extra).
 
 Examples:
     >>> import vollum as vl
@@ -18,7 +23,14 @@ Examples:
 """
 
 from vollum._normalized import normalized_black, normalized_vega
-from vollum.arbitrage import ButterflyReport, durrleman_g
+from vollum.arbitrage import (
+    ButterflyReport,
+    CalendarPair,
+    CalendarReport,
+    SurfaceReport,
+    check_calendar,
+    durrleman_g,
+)
 from vollum.black import (
     Greeks,
     black76_greeks,
@@ -27,6 +39,7 @@ from vollum.black import (
     black_scholes_price,
 )
 from vollum.chain import CleaningReport, OptionChain
+from vollum.density import Density
 from vollum.forward import ForwardCurve, forwards
 from vollum.iv import (
     ImpliedVolError,
@@ -36,26 +49,37 @@ from vollum.iv import (
     implied_vol_black_scholes,
     normalized_implied_vol,
 )
+from vollum.ssvi import SSVI, HestonLikePhi, PowerLawPhi, SSVISurface, fit_ssvi
 from vollum.svi import RawSVI, SVISmile, fit_svi
 
 __version__ = "0.1.0.dev0"
 
 __all__ = [
+    "SSVI",
     "ButterflyReport",
+    "CalendarPair",
+    "CalendarReport",
     "CleaningReport",
+    "Density",
     "ForwardCurve",
     "Greeks",
+    "HestonLikePhi",
     "ImpliedVolError",
     "ImpliedVols",
     "OptionChain",
+    "PowerLawPhi",
     "RawSVI",
+    "SSVISurface",
     "SVISmile",
+    "SurfaceReport",
     "__version__",
     "black76_greeks",
     "black76_price",
     "black_scholes_greeks",
     "black_scholes_price",
+    "check_calendar",
     "durrleman_g",
+    "fit_ssvi",
     "fit_svi",
     "forwards",
     "implied_vol",

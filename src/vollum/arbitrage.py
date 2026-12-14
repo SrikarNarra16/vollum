@@ -25,6 +25,12 @@ zero at very high strikes. For smiles whose total variance grows linearly in the
 as SVI's does, that last condition holds when both wing slopes are below 2, which is
 also the bound of Lee's (2004) moment formula.
 
+A surface is free of calendar spread arbitrage when total variance never falls as the
+expiry lengthens at a fixed log-moneyness: :math:`\partial_t w(k, t) \ge 0` for every
+:math:`k` (Gatheral and Jacquier, 2014, lemma 2.1, for an underlying that pays
+proportional dividends). Then a calendar spread struck at the same moneyness never has
+a negative price. :func:`check_calendar` tests this between consecutive expiries.
+
 References:
     Durrleman, V. (2010). From implied to spot volatilities. *Finance and Stochastics*,
     14(2), 157–177. https://doi.org/10.1007/s00780-009-0112-1
@@ -39,6 +45,7 @@ References:
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -46,12 +53,22 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from scipy.optimize import brentq, minimize_scalar
 
-from vollum._typing import ArrayLike, FloatArray, as_float_array
+from vollum._dates import DatetimeArray, as_datetime, iso
+from vollum._typing import ArrayLike, FloatArray, as_float_array, read_only
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
-__all__ = ["ButterflyReport", "durrleman_g"]
+    from vollum.svi import RawSVI, SVISmile
+
+__all__ = [
+    "ButterflyReport",
+    "CalendarPair",
+    "CalendarReport",
+    "SurfaceReport",
+    "check_calendar",
+    "durrleman_g",
+]
 
 MAX_WING_SLOPE = 2.0
 """Largest slope of total variance in either wing that is free of arbitrage, exclusive."""
@@ -211,39 +228,101 @@ def scan_butterfly(
 ) -> ButterflyReport:
     """Find where ``g`` is below ``-tolerance`` along a sorted grid of a coordinate ``u``.
 
-    ``k_of_u`` maps the coordinate to log-moneyness and must be increasing. Every local
-    minimum on the grid is refined with Brent's method, and every sign change of
-    ``g + tolerance`` is located with Brent's root finder, so a dip narrower than the
-    grid spacing is still found as long as the grid sees the minimum's neighbourhood.
-    Ends at the first and last grid point are extended to infinity when the wing on
-    that side is too steep, because :math:`g` then stays negative from there on.
+    ``k_of_u`` maps the coordinate to log-moneyness and must be increasing. See
+    :func:`negative_regions` for how the grid is refined. An interval that reaches an end
+    of the grid runs on to infinity when the wing on that side is too steep, because
+    :math:`g` then stays negative from there on; otherwise it is closed at the grid's
+    edge.
+    """
+    left_steep = wing_slopes[0] >= MAX_WING_SLOPE
+    right_steep = wing_slopes[1] >= MAX_WING_SLOPE
+    min_g, argmin, intervals = negative_regions(
+        g_of_u,
+        k_of_u,
+        grid,
+        tolerance=tolerance,
+        open_left=left_steep,
+        open_right=right_steep,
+    )
+    density_ok = not intervals
+    ok = density_ok and min_total_variance > 0.0 and not (left_steep or right_steep)
+    return ButterflyReport(
+        ok=ok,
+        min_g=min_g,
+        argmin=argmin,
+        intervals=intervals,
+        wing_slopes=wing_slopes,
+        min_total_variance=min_total_variance,
+        tolerance=tolerance,
+        forward=forward,
+    )
+
+
+_MAX_REFINED = 32
+"""At most this many local minima on a scan's grid are refined, the lowest first."""
+
+
+def negative_regions(
+    f_of_u: Callable[[FloatArray], FloatArray],
+    x_of_u: Callable[[FloatArray], FloatArray],
+    grid: FloatArray,
+    *,
+    tolerance: float,
+    open_left: bool,
+    open_right: bool,
+) -> tuple[float, float, tuple[tuple[float, float], ...]]:
+    """Where a function of one variable falls below ``-tolerance``, found on a grid.
+
+    Each interior local minimum of ``f`` on the grid (the 32 lowest, if there are more)
+    is refined with Brent's method, and every sign change of ``f + tolerance`` is located
+    with Brent's root finder, so a dip narrower than the grid spacing is still found as
+    long as the grid sees the minimum's neighbourhood. ``x_of_u`` maps the grid coordinate
+    to the variable that is reported, and must be increasing.
+
+    Args:
+        f_of_u: The function, on the grid coordinate.
+        x_of_u: The reported variable as a function of the grid coordinate.
+        grid: Points of the grid coordinate, in any order.
+        tolerance: How far below zero ``f`` may go and still count as zero.
+        open_left: Run an interval that reaches the first grid point on to ``-inf``.
+        open_right: Run an interval that reaches the last grid point on to ``+inf``.
+
+    Returns:
+        ``(min_f, argmin, intervals)``: the smallest value found, where it was found, and
+        the intervals in increasing order.
     """
     u = np.unique(grid)
-    g = g_of_u(u)
+    f = f_of_u(u)
 
-    def scalar_g(x: float) -> float:
-        return float(g_of_u(np.array([x]))[0])
+    def scalar_f(x: float) -> float:
+        return float(f_of_u(np.array([x]))[0])
 
-    # Refine each interior local minimum, then add the refined points to the grid.
-    interior = np.flatnonzero((g[1:-1] <= g[:-2]) & (g[1:-1] <= g[2:])) + 1
+    # Refine each interior local minimum, then add the refined points to the grid. A
+    # function that is level to rounding, like the gap between two equal smiles, has a
+    # minimum at almost every point, so only the lowest few are refined.
+    interior = np.flatnonzero((f[1:-1] < f[:-2]) & (f[1:-1] <= f[2:])) + 1
+    if interior.size > _MAX_REFINED:
+        interior = np.sort(interior[np.argsort(f[interior], kind="stable")[:_MAX_REFINED]])
     refined = []
     for i in interior:
         res = minimize_scalar(
-            scalar_g, bounds=(u[i - 1], u[i + 1]), method="bounded", options={"xatol": 1e-12}
+            scalar_f, bounds=(u[i - 1], u[i + 1]), method="bounded", options={"xatol": 1e-12}
         )
         refined.append(float(res.x))
     if refined:
         u = np.unique(np.concatenate([u, refined]))
-        g = g_of_u(u)
+        f = f_of_u(u)
 
-    i_min = int(np.nanargmin(g))
-    level = g + tolerance
-    negative = level < 0.0
+    i_min = int(np.nanargmin(f))
+    negative = f + tolerance < 0.0
 
     def root(lo: float, hi: float) -> float:
-        return float(brentq(lambda x: scalar_g(x) + tolerance, lo, hi, xtol=1e-14, rtol=1e-15))
+        return float(brentq(lambda x: scalar_f(x) + tolerance, lo, hi, xtol=1e-14, rtol=1e-15))
 
-    intervals_u: list[list[float]] = []
+    def x_at(v: float) -> float:
+        return float(x_of_u(np.array([v]))[0])
+
+    intervals: list[tuple[float, float]] = []
     start = 0
     while start < u.size:
         if not negative[start]:
@@ -252,34 +331,343 @@ def scan_butterfly(
         end = start
         while end + 1 < u.size and negative[end + 1]:
             end += 1
-        lo = -math.inf if start == 0 else root(u[start - 1], u[start])
-        hi = math.inf if end == u.size - 1 else root(u[end], u[end + 1])
-        intervals_u.append([lo, hi])
+        if start == 0:
+            lo = -math.inf if open_left else x_at(u[0])
+        else:
+            lo = x_at(root(u[start - 1], u[start]))
+        if end == u.size - 1:
+            hi = math.inf if open_right else x_at(u[-1])
+        else:
+            hi = x_at(root(u[end], u[end + 1]))
+        intervals.append((lo, hi))
         start = end + 1
+    return float(f[i_min]), x_at(u[i_min]), tuple(intervals)
 
-    left_steep = wing_slopes[0] >= MAX_WING_SLOPE
-    right_steep = wing_slopes[1] >= MAX_WING_SLOPE
-    intervals: list[tuple[float, float]] = []
-    for lo, hi in intervals_u:
-        k_lo = -math.inf if lo == -math.inf else float(k_of_u(np.array([lo]))[0])
-        k_hi = math.inf if hi == math.inf else float(k_of_u(np.array([hi]))[0])
-        intervals.append((k_lo, k_hi))
-    # A wing that is too steep, or a grid end that is negative, runs to infinity on
-    # that side; a negative end with a gentle wing is closed at the grid's edge.
-    if intervals and intervals[0][0] == -math.inf and not left_steep:
-        intervals[0] = (float(k_of_u(u[:1])[0]), intervals[0][1])
-    if intervals and intervals[-1][1] == math.inf and not right_steep:
-        intervals[-1] = (intervals[-1][0], float(k_of_u(u[-1:])[0]))
 
-    density_ok = not intervals
-    ok = density_ok and min_total_variance > 0.0 and not (left_steep or right_steep)
-    return ButterflyReport(
-        ok=ok,
-        min_g=float(g[i_min]),
-        argmin=float(k_of_u(u[i_min : i_min + 1])[0]),
-        intervals=tuple(intervals),
-        wing_slopes=wing_slopes,
-        min_total_variance=min_total_variance,
+# --------------------------------------------------------------------------------------
+# Calendar spreads
+# --------------------------------------------------------------------------------------
+
+_CALENDAR_HALF_WIDTH = 1e4
+"""The calendar scan covers log-moneyness within this distance of each vertex."""
+
+_CALENDAR_POINTS = 4_001
+_FLAT_SLOPE = 1e-12
+"""Wing slopes closer than this are treated as equal when deciding whether a gap that
+is negative at the edge of the scan stays negative for ever."""
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class CalendarPair:
+    r"""The calendar check between two consecutive expiries.
+
+    Attributes:
+        earlier: The nearer expiry.
+        later: The farther expiry.
+        ok: ``True`` when the later smile's total variance is at or above the earlier
+            one's at every log-moneyness, to within the tolerance.
+        min_gap: Smallest value found of :math:`w_{\text{later}}(k) -
+            w_{\text{earlier}}(k)`.
+        argmin: Log-moneyness where it was found.
+        intervals: Log-moneyness intervals ``(lo, hi)`` where the gap is below
+            ``-tolerance``, in increasing order. An end is infinite when the later
+            smile's wing is flatter than the earlier one's on that side.
+    """
+
+    earlier: np.datetime64
+    later: np.datetime64
+    ok: bool
+    min_gap: float
+    argmin: float
+    intervals: tuple[tuple[float, float], ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        """The pair as plain Python types, ready for JSON."""
+        return {
+            "earlier": iso(self.earlier),
+            "later": iso(self.later),
+            "ok": self.ok,
+            "min_gap": self.min_gap,
+            "argmin": self.argmin,
+            "intervals": [list(i) for i in self.intervals],
+        }
+
+    def __str__(self) -> str:
+        head = f"{iso(self.earlier)} to {iso(self.later)}"
+        if self.ok:
+            return f"{head}: total variance rises by at least {self.min_gap:.4g}."
+        spans = " and ".join(_span(lo, hi) for lo, hi in self.intervals)
+        if self.intervals[0][0] == -math.inf or self.intervals[-1][1] == math.inf:
+            return (
+                f"{head}: total variance falls {spans}, and by more the further out the wing goes."
+            )
+        return (
+            f"{head}: total variance falls by up to {-self.min_gap:.4g} "
+            f"(at k = {self.argmin:.4f}), {spans}."
+        )
+
+    def __repr__(self) -> str:
+        return (
+            f"CalendarPair({iso(self.earlier)} to {iso(self.later)}, ok={self.ok}, "
+            f"min_gap={self.min_gap:.6g})"
+        )
+
+
+def _span(lo: float, hi: float) -> str:
+    """Where on the log-moneyness axis a stretch lies, in words."""
+    if lo == -math.inf and hi == math.inf:
+        return "at every k"
+    if lo == -math.inf:
+        return f"for every k below {hi:.4f}"
+    if hi == math.inf:
+        return f"for every k above {lo:.4f}"
+    return f"on k from {lo:.4f} to {hi:.4f}"
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class CalendarReport:
+    """Whether a set of smiles is free of calendar spread arbitrage, and where it is not.
+
+    Attributes:
+        ok: ``True`` when every pair of consecutive expiries passes.
+        pairs: One :class:`CalendarPair` per pair of consecutive expiries, earliest
+            first.
+        tolerance: How far total variance may fall and still count as level, to allow
+            for rounding.
+    """
+
+    ok: bool
+    pairs: tuple[CalendarPair, ...]
+    tolerance: float
+
+    @property
+    def failures(self) -> tuple[CalendarPair, ...]:
+        """The pairs that fail."""
+        return tuple(p for p in self.pairs if not p.ok)
+
+    def to_dict(self) -> dict[str, Any]:
+        """The report as plain Python types, ready for JSON."""
+        return {
+            "ok": self.ok,
+            "pairs": [p.to_dict() for p in self.pairs],
+            "tolerance": self.tolerance,
+        }
+
+    def __str__(self) -> str:
+        n = len(self.pairs)
+        if self.ok:
+            what = "the one pair" if n == 1 else f"all {n} pairs"
+            return (
+                f"No calendar arbitrage: total variance rises with the expiry at every "
+                f"strike, across {what} of consecutive expiries."
+            )
+        bad = self.failures
+        lines = [f"Calendar arbitrage between {len(bad)} of {n} pairs of expiries."]
+        lines += [f"  {p}" for p in bad]
+        return "\n".join(lines)
+
+    def __repr__(self) -> str:
+        return f"CalendarReport(ok={self.ok}, {len(self.failures)} of {len(self.pairs)} fail)"
+
+
+def calendar_pair(
+    earlier: RawSVI,
+    later: RawSVI,
+    *,
+    expiries: tuple[np.datetime64, np.datetime64],
+    tolerance: float,
+) -> CalendarPair:
+    r"""Compare two raw SVI smiles, both in log-moneyness :math:`\ln(K/F_t)`.
+
+    The gap :math:`w_2(k) - w_1(k)` is scanned on the union of each smile's arsinh grid
+    around its vertex, reaching :math:`10^4` either side, and refined as in
+    :func:`negative_regions`. Far in a wing the gap grows like the difference of the
+    wing slopes, so a negative stretch that reaches the edge of the scan runs on to
+    infinity when the later wing is no steeper than the earlier one.
+    """
+    grids = []
+    for smile in (earlier, later):
+        u_max = math.asinh(_CALENDAR_HALF_WIDTH / smile.sigma)
+        u = np.linspace(-u_max, u_max, _CALENDAR_POINTS)
+        grids.append(smile.m + smile.sigma * np.sinh(u))
+    grid = np.concatenate(grids)
+
+    def gap(k: FloatArray) -> FloatArray:
+        return np.asarray(later.total_variance(k) - earlier.total_variance(k), dtype=np.float64)
+
+    def identity(k: FloatArray) -> FloatArray:
+        return k
+
+    (left_1, right_1), (left_2, right_2) = earlier.wing_slopes, later.wing_slopes
+    min_gap, argmin, intervals = negative_regions(
+        gap,
+        identity,
+        grid,
         tolerance=tolerance,
-        forward=forward,
+        open_left=left_2 - left_1 <= _FLAT_SLOPE,
+        open_right=right_2 - right_1 <= _FLAT_SLOPE,
     )
+    return CalendarPair(
+        earlier=expiries[0],
+        later=expiries[1],
+        ok=not intervals,
+        min_gap=min_gap,
+        argmin=argmin,
+        intervals=intervals,
+    )
+
+
+def check_calendar(smiles: Sequence[SVISmile], *, tolerance: float = 1e-10) -> CalendarReport:
+    r"""Check raw SVI fits to several expiries for calendar spread arbitrage.
+
+    Total variance must not fall from one expiry to the next at any log-moneyness
+    :math:`k = \ln(K/F_t)`, measured against each expiry's own forward. Each pair of
+    consecutive expiries is scanned on a grid reaching :math:`10^4` in :math:`k` from
+    each vertex, and every dip and crossing is refined with Brent's method, so the
+    report gives the exact stretches of moneyness where the later smile sits below the
+    earlier one.
+
+    Args:
+        smiles: Fits from :func:`vollum.fit_svi`, one per expiry, in any order.
+        tolerance: How far total variance may fall and still count as level.
+
+    Returns:
+        A :class:`CalendarReport`.
+
+    Raises:
+        ValueError: if fewer than two smiles are given, or two share an expiry.
+
+    Examples:
+        Two smiles that cross: the later one has a lower floor but steeper wings, so
+        it dips below the earlier one near the money.
+
+        >>> import numpy as np
+        >>> import vollum as vl
+        >>> def smile(expiry, a, b):
+        ...     return vl.SVISmile(
+        ...         expiry=np.datetime64(expiry),
+        ...         time=0.25,  # not used by the check
+        ...         forward=100.0,
+        ...         discount=1.0,
+        ...         params=vl.RawSVI(a=a, b=b, rho=-0.4, m=0.0, sigma=0.2),
+        ...         n_quotes=0,
+        ...         rmse=0.0,
+        ...         max_error=0.0,
+        ...     )
+        >>> report = vl.check_calendar(
+        ...     [smile("2027-03-19", a=0.020, b=0.10), smile("2027-06-18", a=0.005, b=0.15)]
+        ... )
+        >>> report.ok
+        False
+        >>> pair = report.pairs[0]
+        >>> round(pair.min_gap, 6), round(pair.argmin, 4)
+        (-0.005835, 0.0873)
+        >>> [(round(lo, 4), round(hi, 4)) for lo, hi in pair.intervals]
+        [(-0.1399, 0.4256)]
+    """
+    if not tolerance >= 0.0:
+        raise ValueError(f"tolerance must not be negative; got {tolerance}.")
+    ordered = sorted(smiles, key=lambda s: as_datetime(s.expiry))
+    if len(ordered) < 2:
+        raise ValueError("A calendar check needs smiles for at least two expiries.")
+    pairs = []
+    for first, second in itertools.pairwise(ordered):
+        if first.expiry == second.expiry:
+            raise ValueError(f"Two smiles share the expiry {iso(first.expiry)}.")
+        pairs.append(
+            calendar_pair(
+                first.params,
+                second.params,
+                expiries=(first.expiry, second.expiry),
+                tolerance=tolerance,
+            )
+        )
+    return CalendarReport(ok=all(p.ok for p in pairs), pairs=tuple(pairs), tolerance=tolerance)
+
+
+# --------------------------------------------------------------------------------------
+# Whole surfaces
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class SurfaceReport:
+    """Static arbitrage across a fitted surface: butterflies, calendars, and the theory.
+
+    Made by :meth:`vollum.SSVISurface.check_arbitrage`.
+
+    Attributes:
+        ok: ``True`` when no butterfly arbitrage is found at any fitted expiry and no
+            calendar arbitrage between consecutive ones.
+        expiry: The fitted expiries, earliest first.
+        butterfly: One :class:`ButterflyReport` per expiry, in the same order.
+        calendar: The :class:`CalendarReport` between consecutive expiries.
+        conditions_ok: ``True`` when the surface's parameters meet Gatheral and
+            Jacquier's (2014) sufficient conditions for no static arbitrage at all, so
+            that every expiry in between the fitted ones is covered too, not only the
+            ones checked here.
+    """
+
+    ok: bool
+    expiry: DatetimeArray
+    butterfly: tuple[ButterflyReport, ...]
+    calendar: CalendarReport
+    conditions_ok: bool
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "expiry", read_only(np.asarray(self.expiry)))
+
+    @property
+    def butterfly_ok(self) -> bool:
+        """No butterfly arbitrage at any fitted expiry."""
+        return all(r.ok for r in self.butterfly)
+
+    @property
+    def calendar_ok(self) -> bool:
+        """No calendar arbitrage between consecutive fitted expiries."""
+        return self.calendar.ok
+
+    def to_dict(self) -> dict[str, Any]:
+        """The report as plain Python types, ready for JSON."""
+        return {
+            "ok": self.ok,
+            "expiry": [iso(e) for e in self.expiry],
+            "butterfly": [r.to_dict() for r in self.butterfly],
+            "calendar": self.calendar.to_dict(),
+            "conditions_ok": self.conditions_ok,
+        }
+
+    def __str__(self) -> str:
+        n = self.expiry.size
+        if self.ok:
+            lines = [
+                (
+                    f"No static arbitrage at the {n} fitted expiries: every smile passes "
+                    "Durrleman's condition, and total variance rises with the expiry at "
+                    "every strike."
+                )
+            ]
+        else:
+            lines = ["Static arbitrage."]
+            for when, report in zip(self.expiry, self.butterfly, strict=True):
+                if not report.ok:
+                    detail = str(report).replace("\n", "\n  ")
+                    lines.append(f"  {iso(when)}: {detail}")
+            lines += [f"  {p}" for p in self.calendar.failures]
+        if self.conditions_ok:
+            lines.append(
+                "The parameters meet Gatheral and Jacquier's conditions, so expiries in "
+                "between are free of static arbitrage too."
+            )
+        else:
+            lines.append(
+                "The parameters do not meet Gatheral and Jacquier's conditions, so only "
+                "the fitted expiries are covered."
+            )
+        return "\n".join(lines)
+
+    def __repr__(self) -> str:
+        return (
+            f"SurfaceReport(ok={self.ok}, butterfly_ok={self.butterfly_ok}, "
+            f"calendar_ok={self.calendar_ok}, conditions_ok={self.conditions_ok})"
+        )
