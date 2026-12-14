@@ -72,7 +72,7 @@ SAMPLE_EXPIRIES: Final = (
     "2027-09-17",
     "2027-12-17",
 )
-"""The sample chain's expiries: third Fridays."""
+"""The sample chain's expiries, all third Fridays."""
 
 SAMPLE_SPOT: Final = 4812.5
 SAMPLE_RATE: Final = 0.04

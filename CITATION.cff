@@ -5,7 +5,7 @@ type: software
 authors:
   - name: "Srikar Narra"
 license: BSD-3-Clause
-version: 0.1.0.dev0
+version: 0.1.0
 repository-code: "https://github.com/SrikarNarra16/vollum"
 keywords:
   - implied volatility

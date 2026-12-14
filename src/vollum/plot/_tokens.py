@@ -47,7 +47,7 @@ SURFACE_RAMP: Final[tuple[str, ...]] = (
     "#5B1726",
     "#3B0B18",
 )
-"""Sequential ramp for implied volatility: pale porcelain (low) to deep oxblood (high)."""
+"""Sequential ramp for implied volatility, from pale porcelain (low) to deep oxblood (high)."""
 
 VIOLATION_RAMP: Final[tuple[str, ...]] = (
     "#1E3A5F",
@@ -58,7 +58,10 @@ VIOLATION_RAMP: Final[tuple[str, ...]] = (
     "#D9775C",
     "#B8301A",
 )
-"""Diverging ramp for arbitrage margins: Prussian (safe), porcelain (zero), signal (fails)."""
+"""Diverging ramp for arbitrage margins.
+
+From Prussian (safe) through porcelain (zero) to signal (fails).
+"""
 
 SERIF: Final[tuple[str, ...]] = (
     "Source Serif 4",

@@ -1,0 +1,9 @@
+[theme]
+inherit = "basic"
+stylesheets = ["tokens.css", "vollum.css"]
+sidebars = []
+pygments_style = { default = "vollum_docs.PlainStyle" }
+
+[options]
+cover_title = "Volatility surfaces you can trust"
+cover_standfirst = "Vollum turns a raw option chain into an implied-volatility surface that is free of static arbitrage, checks any surface you give it, and draws the result in a style fit for a research note."

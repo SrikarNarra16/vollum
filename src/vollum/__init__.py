@@ -1,7 +1,7 @@
 """Vollum: arbitrage-free implied volatility surfaces for Python.
 
-Version 0.1 is being built in the open. So far it has the pricing core and the first
-steps from quotes to a smile:
+Version 0.1, the first release, covers the whole road from a raw option chain to a
+checked surface:
 
 - Black-76 and Black–Scholes prices and Greeks, and vectorized implied volatility by
   Jäckel's "Let's Be Rational" with a bracketed fallback.
@@ -52,7 +52,7 @@ from vollum.iv import (
 from vollum.ssvi import SSVI, HestonLikePhi, PowerLawPhi, SSVISurface, fit_ssvi
 from vollum.svi import RawSVI, SVISmile, fit_svi
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
 
 __all__ = [
     "SSVI",

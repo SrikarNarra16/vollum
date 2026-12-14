@@ -6,6 +6,16 @@ Every change a user could notice is listed here. The format follows
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.0
+
+The first release: from a raw option chain to an arbitrage-free surface, with
+the checks to prove it and documentation for every step. It needs Python 3.12
+or later, NumPy 2.1, SciPy 1.14 and Narwhals 2.0, a small library with no
+dependencies of its own that lets Vollum read data frames without requiring
+pandas or Polars.
+
 ### Added
 
 - Black–Scholes–Merton and Black-76 prices for calls and puts, vectorized over
@@ -56,9 +66,9 @@ Every change a user could notice is listed here. The format follows
   script that makes it.
 - Charts in the house style: `vollum.plot.smile()`, `vollum.plot.total_variance()`
   and `vollum.plot.density()`, each with a title that states what it shows.
-
-### Changed
-
-- Vollum now depends on Narwhals 2.0 or later, a small library with no
-  dependencies of its own, so it can read data frames without requiring pandas
-  or Polars.
+- Documentation at <https://srikarnarra16.github.io/vollum/>: a quickstart, a
+  tutorial notebook, how-to guides, the theory behind each method with its
+  references, a long write-up on building a surface from scratch, and the API
+  reference, all built with every example run.
+- Benchmarks of implied volatility, prices and the SVI and SSVI fits, with
+  vollib and QuantLib for comparison, in `benchmarks/`.

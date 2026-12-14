@@ -34,6 +34,20 @@ uv run mypy                   # strict types
 For the long property-test run that CI does, set
 `HYPOTHESIS_PROFILE=ci` before `uv run pytest`.
 
+## The docs
+
+The documentation site is built with Sphinx from `docs/`, and every code cell in
+it runs on each build, so an example that breaks fails the build. Warnings and
+broken references fail it too. To build it and open it:
+
+```sh
+uv run --group docs sphinx-build -W -n -b html docs docs/_build/html
+open docs/_build/html/index.html   # or xdg-open on Linux, start on Windows
+```
+
+Theory pages go in `docs/explanation/`, task-shaped guides in `docs/how-to/`.
+Each page has one job; say it in the first paragraph.
+
 ## What a good pull request looks like
 
 - **One change.** A bug fix, a model, a plot. Not several at once, and never
@@ -69,7 +83,7 @@ interface before you write the code.
 ## Docs, charts and the design language
 
 Vollum's pages, charts and README follow one design language, kept in
-[`docs/design/`](docs/design/). In short:
+[`docs/design/`](https://github.com/SrikarNarra16/vollum/tree/main/docs/design). In short:
 
 - Charts use `vollum.plot.style()`. A title states the finding in a sentence
   ("The smile steepens into the March expiry"), lines are labelled where they
@@ -83,8 +97,8 @@ Vollum's pages, charts and README follow one design language, kept in
 ## License
 
 By contributing you agree that your work is released under the
-[BSD 3-Clause license](LICENSE), the same as the rest of Vollum.
+[BSD 3-Clause license](https://github.com/SrikarNarra16/vollum/blob/main/LICENSE), the same as the rest of Vollum.
 
 ## Code of conduct
 
-Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Everyone taking part follows the [code of conduct](https://github.com/SrikarNarra16/vollum/blob/main/CODE_OF_CONDUCT.md).

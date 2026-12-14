@@ -1,14 +1,15 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-  <img alt="Vollum: arbitrage-free volatility surfaces, in a few lines of Python" src="assets/readme/hero-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/hero-dark.svg">
+  <img alt="Vollum: arbitrage-free volatility surfaces, in a few lines of Python" src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/hero-light.svg" width="100%">
 </picture>
 
 [![Tests](https://img.shields.io/github/actions/workflow/status/SrikarNarra16/vollum/ci.yml?branch=main&style=flat-square&label=tests&labelColor=16131A&color=4A0F1D)](https://github.com/SrikarNarra16/vollum/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-4A0F1D?style=flat-square&labelColor=16131A)](pyproject.toml)
-[![License](https://img.shields.io/badge/license-BSD--3--Clause-4A0F1D?style=flat-square&labelColor=16131A)](LICENSE)
-[![Types](https://img.shields.io/badge/types-mypy%20strict-4A0F1D?style=flat-square&labelColor=16131A)](pyproject.toml)
-[![Lint](https://img.shields.io/badge/lint-ruff-4A0F1D?style=flat-square&labelColor=16131A)](pyproject.toml)
-[![Status](https://img.shields.io/badge/status-pre--release-B89155?style=flat-square&labelColor=16131A)](CHANGELOG.md)
+[![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-4A0F1D?style=flat-square&labelColor=16131A)](https://github.com/SrikarNarra16/vollum/blob/main/pyproject.toml)
+[![License](https://img.shields.io/badge/license-BSD--3--Clause-4A0F1D?style=flat-square&labelColor=16131A)](https://github.com/SrikarNarra16/vollum/blob/main/LICENSE)
+[![Types](https://img.shields.io/badge/types-mypy%20strict-4A0F1D?style=flat-square&labelColor=16131A)](https://github.com/SrikarNarra16/vollum/blob/main/pyproject.toml)
+[![Lint](https://img.shields.io/badge/lint-ruff-4A0F1D?style=flat-square&labelColor=16131A)](https://github.com/SrikarNarra16/vollum/blob/main/pyproject.toml)
+[![Docs](https://img.shields.io/badge/docs-srikarnarra16.github.io-4A0F1D?style=flat-square&labelColor=16131A)](https://srikarnarra16.github.io/vollum/)
+[![Status](https://img.shields.io/badge/status-alpha-B89155?style=flat-square&labelColor=16131A)](https://github.com/SrikarNarra16/vollum/blob/main/CHANGELOG.md)
 
 Vollum turns a raw option chain into an implied-volatility surface that is free
 of static arbitrage, checks any surface you give it, and draws the result in a
@@ -16,22 +17,26 @@ style fit for a research note. It is written in NumPy and SciPy, typed
 throughout, and tested against published values and arbitrary-precision
 references.
 
-**Status.** Vollum is in its first weeks and not yet on PyPI. The whole road
-from a raw chain to an arbitrage-free surface works and is tested: implied
-volatility, cleaning, forwards, SVI and SSVI fits, arbitrage checks, the
-risk-neutral density and charts. Documentation and the first release come next.
+**Status.** Vollum 0.1 is the first release. The whole road from a raw chain
+to an arbitrage-free surface works and is tested: implied volatility, cleaning,
+forwards, SVI and SSVI fits, arbitrage checks, the risk-neutral density and
+charts. It is alpha software, so names may still change before 1.0; every
+change is listed in the [changelog](https://github.com/SrikarNarra16/vollum/blob/main/CHANGELOG.md).
 See the [roadmap](#roadmap).
 
+The [documentation](https://srikarnarra16.github.io/vollum/) has a tutorial,
+how-to guides, the theory with its references, and every public function.
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
-  <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-dark.svg">
+  <img alt="" src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-light.svg" width="100%">
 </picture>
 
 ## What works today
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/pipeline-dark.svg">
-  <img alt="Seven steps from quotes to a surface, all built and tested: quotes, cleaning, forwards, implied volatility, the SVI and SSVI fits, the arbitrage checks, and density and charts." src="assets/readme/pipeline-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/pipeline-dark.svg">
+  <img alt="Seven steps from quotes to a surface, all built and tested: quotes, cleaning, forwards, implied volatility, the SVI and SSVI fits, the arbitrage checks, and density and charts." src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/pipeline-light.svg" width="100%">
 </picture>
 
 - **Prices** for European calls and puts under Black–Scholes–Merton (spot, rate,
@@ -79,15 +84,15 @@ See the [roadmap](#roadmap).
   Matplotlib stays optional: `pip install "vollum[plot]"`.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
-  <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-dark.svg">
+  <img alt="" src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-light.svg" width="100%">
 </picture>
 
 ## Accuracy
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/accuracy-dark.svg">
-  <img alt="Scatter of 1,200 round-trip implied volatility errors, all far below the 1e-12 test tolerance" src="assets/readme/accuracy-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/accuracy-dark.svg">
+  <img alt="Scatter of 1,200 round-trip implied volatility errors, all far below the 1e-12 test tolerance" src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/accuracy-light.svg" width="100%">
 </picture>
 
 These claims are what the test suite checks on every commit, on Linux, macOS
@@ -117,20 +122,22 @@ of Jäckel's paper. Property tests draw thousands of random inputs per run
 across strikes, maturities and volatilities that span many orders of magnitude.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
-  <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-dark.svg">
+  <img alt="" src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-light.svg" width="100%">
 </picture>
 
 ## Install
 
-Vollum needs Python 3.12 or later. Until the first release, install it from a
-clone:
+Vollum needs Python 3.12 or later; NumPy, SciPy and Narwhals come with it.
 
 ```sh
-git clone https://github.com/SrikarNarra16/vollum.git
-cd vollum
-uv sync                      # or: pip install -e ".[plot]"
+pip install vollum            # or: uv add vollum
+pip install "vollum[plot]"    # with Matplotlib, for the charts
 ```
+
+To work on Vollum itself, clone it and run `uv sync`;
+[CONTRIBUTING.md](https://github.com/SrikarNarra16/vollum/blob/main/CONTRIBUTING.md)
+has the rest.
 
 ## Quickstart
 
@@ -219,8 +226,8 @@ print(vl.check_calendar(smiles))
 ```
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/calendar-dark.svg">
-  <img alt="Total variance by expiry on the sample chain. Fitted one expiry at a time, 2 of 5 pairs of smiles cross, which is calendar arbitrage; the SSVI surface fitted to all expiries at once has no crossings." src="assets/readme/calendar-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/calendar-dark.svg">
+  <img alt="Total variance by expiry on the sample chain. Fitted one expiry at a time, 2 of 5 pairs of smiles cross, which is calendar arbitrage; the SSVI surface fitted to all expiries at once has no crossings." src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/calendar-light.svg" width="100%">
 </picture>
 
 The surface gives a volatility for any strike and date, and the market's
@@ -258,15 +265,15 @@ print(vogt.check_arbitrage(forward=4850.0))
 ```
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
-  <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-dark.svg">
+  <img alt="" src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-light.svg" width="100%">
 </picture>
 
 ## Roadmap
 
 | Version | What it adds |
 | --- | --- |
-| 0.1 Core | Prices, Greeks and implied vol (done); chain cleaning and forwards (done); SVI per expiry and SSVI across expiries (done); butterfly and calendar arbitrage checks (done); a sample dataset (done); risk-neutral density (done); smile, total variance and density charts (done); docs |
+| 0.1 Core (this release) | Prices, Greeks and implied vol; chain cleaning and forwards; SVI per expiry and SSVI across expiries; butterfly and calendar arbitrage checks; risk-neutral density; smile, total variance and density charts; a sample dataset; documentation |
 | 0.2 Models | SABR, extended SSVI, data loaders |
 | 0.3 Dynamics | Heston calibration, Dupire local volatility, an optional Numba backend, conda-forge |
 | 0.4 Products | Variance swaps, a VIX-style index, sticky-strike and sticky-delta scenarios |
@@ -275,8 +282,8 @@ print(vogt.check_arbitrage(forward=4850.0))
 Out of scope: exotic pricing, market-data services, paid data and trading systems.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
-  <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-dark.svg">
+  <img alt="" src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-light.svg" width="100%">
 </picture>
 
 ## Contributing
@@ -284,12 +291,12 @@ Out of scope: exotic pricing, market-data services, paid data and trading system
 Vollum is built to be easy to contribute to. Setup is one command, every
 `good first issue` names the files to touch and the test to write, and every
 pull request gets a first review within 48 hours. Start with
-[CONTRIBUTING.md](CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/SrikarNarra16/vollum/blob/main/CONTRIBUTING.md).
 
 ## Citing Vollum
 
 If Vollum helps your research, please cite it using
-[CITATION.cff](CITATION.cff); GitHub's "Cite this repository" button formats it
+[CITATION.cff](https://github.com/SrikarNarra16/vollum/blob/main/CITATION.cff); GitHub's "Cite this repository" button formats it
 for you. Please also cite the method you relied on:
 
 - P. Jäckel, "Let's Be Rational", *Wilmott* 2015(75), 40–53, 2015.
@@ -303,11 +310,11 @@ for you. Please also cite the method you relied on:
 
 ## License
 
-BSD 3-Clause. See [LICENSE](LICENSE).
+BSD 3-Clause. See [LICENSE](https://github.com/SrikarNarra16/vollum/blob/main/LICENSE).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
-  <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-dark.svg">
+  <img alt="" src="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-light.svg" width="100%">
 </picture>
 
 <sub>Vollum is set in Source Serif 4 and IBM Plex. Its artwork is drawn by <code>scripts/render_readme_art.py</code>; the accuracy and calendar charts are recomputed by the library each time it runs.</sub>

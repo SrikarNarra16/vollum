@@ -112,7 +112,8 @@ class CleaningReport:
         n_quotes: Quotes in the chain before cleaning.
         rows: Row of each dropped quote in the data the chain was built from, in
             ascending order.
-        reasons: Why each quote in ``rows`` was dropped, one of :data:`REASONS`.
+        reasons (numpy.ndarray): Why each quote in ``rows`` was dropped, one of
+            :data:`REASONS`.
     """
 
     n_quotes: int

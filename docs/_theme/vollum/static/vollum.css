@@ -1,0 +1,398 @@
+/*
+ * Vollum documentation theme, from the design language in docs/design.
+ * Colors come from tokens.css (loaded first). The night values below repeat the
+ * comments in tokens.css; tests/test_docs_theme.py checks that they agree.
+ * Rules: one oxblood field per view (the masthead), brass marks one thing, square
+ * corners, no shadows or cards, no weight under 400, no text under 14px except
+ * footnotes, no forced font smoothing.
+ */
+
+/* ---------------------------------------------------------------- fonts */
+@font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("fonts/SourceSerif4-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-style: italic; font-weight: 400; font-display: swap;
+  src: url("fonts/SourceSerif4-It.woff2") format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("fonts/SourceSerif4-Semibold.woff2") format("woff2"); }
+/* Headlines: the subhead optical size (about 32 pt), never the display cut. */
+@font-face { font-family: "Vollum Headline"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("fonts/SourceSerif4Subhead-Semibold.woff2") format("woff2"); }
+@font-face { font-family: "Vollum Headline"; font-style: italic; font-weight: 400; font-display: swap;
+  src: url("fonts/SourceSerif4Subhead-It.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("fonts/IBMPlexSans-Regular.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("fonts/IBMPlexSans-Medium.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("fonts/IBMPlexSans-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: italic; font-weight: 400; font-display: swap;
+  src: url("fonts/IBMPlexSans-Italic.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("fonts/IBMPlexMono-Regular.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: italic; font-weight: 400; font-display: swap;
+  src: url("fonts/IBMPlexMono-Italic.woff2") format("woff2"); }
+
+/* ---------------------------------------------------------------- roles */
+:root {
+  --vl-headline: "Vollum Headline", var(--vl-serif);
+  --vl-bg: var(--vl-paper);
+  --vl-text: var(--vl-ink);
+  --vl-link: var(--vl-oxblood);
+  --vl-link-rule: var(--vl-brass-deep);
+  --vl-accent: var(--vl-brass-deep);   /* brass as a line or text on porcelain */
+  --vl-mark: var(--vl-brass);          /* brass as a fill */
+  --vl-field: var(--vl-oxblood);
+  --vl-field-text: #F3EDE4;
+  --vl-field-muted: #D8CBB8;
+  --vl-field-accent: var(--vl-gilt);
+  --vl-code-keyword: var(--vl-oxblood);
+  --vl-code-string: var(--vl-prussian);
+  --vl-code-number: var(--vl-brass-deep);
+  --vl-pad: max(16px, 5vw);
+  color-scheme: light;
+}
+@media (min-width: 1400px) { :root { --vl-pad: max(16px, calc((100vw - var(--vl-max)) / 2)); } }
+
+/* Night: the same roles, the night values from tokens.css. */
+:root[data-theme="dark"] {
+  --vl-paper: #120B0E; --vl-panel: #1C1216; --vl-ink: #EFE9E1; --vl-muted: #ADA5AB;
+  --vl-rule: #3F2F35; --vl-oxblood: #2B0A13; --vl-brass: #CDA66A; --vl-brass-deep: #CDA66A;
+  --vl-prussian: #8EAFD4; --vl-signal: #F06A4A;
+  --vl-link: #E8C9A0; --vl-code-keyword: #E3A6AE;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --vl-paper: #120B0E; --vl-panel: #1C1216; --vl-ink: #EFE9E1; --vl-muted: #ADA5AB;
+    --vl-rule: #3F2F35; --vl-oxblood: #2B0A13; --vl-brass: #CDA66A; --vl-brass-deep: #CDA66A;
+    --vl-prussian: #8EAFD4; --vl-signal: #F06A4A;
+    --vl-link: #E8C9A0; --vl-code-keyword: #E3A6AE;
+    color-scheme: dark;
+  }
+}
+
+/* Day and night editions of a chart or picture. */
+.vl-only-dark { display: none; }
+:root[data-theme="dark"] .vl-only-dark { display: block; }
+:root[data-theme="dark"] .vl-only-light { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vl-only-dark { display: block; }
+  :root:not([data-theme="light"]) .vl-only-light { display: none; }
+}
+
+/* ---------------------------------------------------------------- page */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 24px; }
+body {
+  margin: 0;
+  background: var(--vl-paper);
+  color: var(--vl-ink);
+  font: 400 17px/1.6 var(--vl-serif);
+  font-variant-numeric: lining-nums;
+  font-optical-sizing: auto;
+}
+::selection { background: var(--vl-gilt); color: #16131A; }
+:focus-visible { outline: 2px solid var(--vl-accent); outline-offset: 2px; }
+.vl-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.vl-skip { position: absolute; left: 16px; top: -48px; z-index: 10; padding: 8px 16px; background: var(--vl-paper); color: var(--vl-ink); font: 500 15px var(--vl-ui); }
+.vl-skip:focus { top: 8px; }
+
+/* ---------------------------------------------------------------- masthead: the one oxblood field */
+.vl-masthead { background: var(--vl-field); color: var(--vl-field-text); }
+.vl-masthead a { color: var(--vl-field-text); text-decoration: none; }
+.vl-masthead :focus-visible { outline-color: var(--vl-field-accent); }
+.vl-bar {
+  display: flex; align-items: center; gap: 32px;
+  max-width: calc(var(--vl-max) + 2 * var(--vl-pad)); margin: 0 auto; padding: 0 var(--vl-pad);
+  min-height: 64px;
+}
+.vl-wordmark { font: italic 600 26px/1 var(--vl-serif); letter-spacing: 0; display: flex; align-items: baseline; gap: 10px; }
+.vl-wordmark { font-family: var(--vl-headline); font-style: normal; }
+.vl-release { font: 400 14px/1 var(--vl-ui); color: var(--vl-field-accent); }
+.vl-sections ul { display: flex; gap: 24px; margin: 0; padding: 0; list-style: none; }
+.vl-sections a { font: 400 16px/1 var(--vl-ui); color: var(--vl-field-muted); padding: 22px 0 20px; display: block; border-bottom: 2px solid transparent; }
+.vl-sections a:hover { color: var(--vl-field-text); }
+.vl-sections a[aria-current="page"] { color: var(--vl-field-text); border-bottom-color: var(--vl-field-accent); }
+.vl-tools { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.vl-search input {
+  width: 200px; height: 36px; padding: 0 12px;
+  font: 400 15px var(--vl-ui); color: var(--vl-field-text);
+  background: transparent; border: 1px solid rgba(226, 196, 143, 0.55); border-radius: 0;
+}
+.vl-search input::placeholder { color: var(--vl-field-muted); opacity: 1; }
+.vl-search input:focus { outline: 2px solid var(--vl-field-accent); outline-offset: 0; border-color: var(--vl-field-accent); }
+.vl-theme, .vl-github, .vl-menu {
+  display: inline-flex; align-items: center; justify-content: center; height: 36px; min-width: 36px;
+  background: none; border: 0; color: var(--vl-field-muted); cursor: pointer; padding: 0 6px;
+}
+.vl-theme:hover, .vl-github:hover, .vl-menu:hover { color: var(--vl-field-text); }
+.vl-theme svg, .vl-github svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; }
+.vl-github svg { fill: currentColor; stroke: none; }
+.vl-theme .vl-moon { display: none; }
+:root[data-theme="dark"] .vl-theme .vl-sun { display: none; }
+:root[data-theme="dark"] .vl-theme .vl-moon { display: inline; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vl-theme .vl-sun { display: none; }
+  :root:not([data-theme="light"]) .vl-theme .vl-moon { display: inline; }
+}
+.vl-menu { display: none; font: 500 15px var(--vl-ui); border: 1px solid rgba(226, 196, 143, 0.55); padding: 0 12px; }
+
+/* The cover, on the home page only: still part of the one field. */
+.vl-cover {
+  display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px; align-items: center;
+  max-width: calc(var(--vl-max) + 2 * var(--vl-pad)); margin: 0 auto; padding: 40px var(--vl-pad) 64px;
+}
+.vl-kicker { font: italic 400 21px/1.3 var(--vl-headline); color: var(--vl-field-accent); margin: 0 0 16px; }
+.vl-cover h1 { font: 600 clamp(44px, 6vw, 76px)/1.08 var(--vl-headline); margin: 0 0 24px; max-width: 14em; }
+.vl-standfirst { font: 400 clamp(19px, 1.6vw, 22px)/1.5 var(--vl-serif); color: var(--vl-field-text); max-width: 34em; margin: 0 0 40px; }
+.vl-cover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+.vl-button {
+  display: inline-block; padding: 12px 20px; font: 500 16px/1 var(--vl-ui);
+  background: var(--vl-gilt); color: #16131A !important;
+}
+.vl-button:hover { background: #F3EDE4; }
+.vl-install { font: 400 16px var(--vl-mono); color: var(--vl-field-text); border-bottom: 1px solid var(--vl-field-accent); padding: 4px 0; }
+.vl-cover-picture svg { width: 100%; height: auto; display: block; }
+
+/* ---------------------------------------------------------------- the page grid */
+.vl-page {
+  display: grid; grid-template-columns: 232px minmax(0, 1fr) 208px; gap: 48px;
+  max-width: calc(var(--vl-max) + 2 * var(--vl-pad)); margin: 0 auto; padding: 40px var(--vl-pad) 96px;
+}
+.vl-page-home { grid-template-columns: minmax(0, 1fr); padding-top: 64px; }
+.vl-body { min-width: 0; grid-column: 2; max-width: 800px; }
+.vl-page-home .vl-body { grid-column: 1; max-width: none; }
+.vl-body:focus { outline: none; }
+
+/* Sidebar: the section's pages, as a plain list with hairline rules. */
+.vl-sidebar { grid-column: 1; font: 400 15px/1.45 var(--vl-ui); }
+.vl-sidebar > ul { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; }
+.vl-sidebar ul { list-style: none; margin: 0; padding: 0; }
+.vl-sidebar li { margin: 0; }
+.vl-sidebar a { display: block; padding: 6px 0 6px 12px; color: var(--vl-muted); text-decoration: none; border-left: 2px solid transparent; }
+.vl-sidebar a:hover { color: var(--vl-ink); }
+.vl-sidebar .toctree-l1 > a { color: var(--vl-ink); font-weight: 500; padding-top: 12px; }
+.vl-sidebar .toctree-l1 { border-top: 1px solid var(--vl-rule); }
+.vl-sidebar .toctree-l1:first-child { border-top: 0; }
+.vl-sidebar .toctree-l2 a { padding-left: 24px; }
+.vl-sidebar .toctree-l3 a { padding-left: 36px; }
+.vl-sidebar .current > a { color: var(--vl-ink); }
+.vl-sidebar a.current { border-left-color: var(--vl-mark); color: var(--vl-ink); }
+.vl-sidebar p.caption { font: 500 14px var(--vl-ui); color: var(--vl-muted); margin: 24px 0 4px; }
+.vl-sidebar p.caption:first-child { margin-top: 0; }
+
+/* On this page */
+.vl-onpage { grid-column: 3; font: 400 14px/1.45 var(--vl-ui); }
+.vl-onpage > * { position: sticky; }
+.vl-onpage p { font-weight: 500; color: var(--vl-muted); margin: 0 0 8px; position: sticky; top: 24px; }
+.vl-onpage > ul { position: sticky; top: 56px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.vl-onpage ul { list-style: none; margin: 0; padding: 0; }
+.vl-onpage > ul > li > a { display: none; }   /* the page title itself */
+.vl-onpage > ul > li > ul > li { border-top: 1px solid var(--vl-rule); }
+.vl-onpage a { display: block; padding: 6px 0; color: var(--vl-muted); text-decoration: none; }
+.vl-onpage ul ul ul a { padding-left: 12px; }
+.vl-onpage a:hover, .vl-onpage a.vl-active { color: var(--vl-ink); }
+.vl-onpage a.vl-active { box-shadow: inset 2px 0 0 var(--vl-mark); padding-left: 10px; }
+
+/* ---------------------------------------------------------------- prose */
+.vl-body > section, .vl-body p, .vl-body li { max-width: var(--vl-measure); }
+.vl-body p { margin: 0 0 16px; }
+.vl-body h1, .vl-body h2, .vl-body h3, .vl-body h4 { font-family: var(--vl-headline); font-weight: 600; color: var(--vl-ink); scroll-margin-top: 16px; }
+.vl-body h1 { font-size: clamp(36px, 4.2vw, 52px); line-height: 1.08; margin: 0 0 24px; max-width: 18em; }
+.vl-body h2 { font-size: clamp(26px, 2.6vw, 32px); line-height: 1.15; margin: 64px 0 24px; padding-bottom: 12px; border-bottom: 1px solid var(--vl-ink); }
+.vl-body h3 { font-size: 22px; line-height: 1.25; margin: 40px 0 16px; }
+.vl-body h4 { font-size: 19px; line-height: 1.3; margin: 24px 0 8px; }
+.vl-body h1 + p, .vl-body .vl-lead, .vl-body section > h1 + p {
+  font-size: clamp(19px, 1.6vw, 22px); line-height: 1.5; color: var(--vl-ink); margin-bottom: 40px;
+}
+.vl-body a { color: var(--vl-link); text-decoration: underline; text-decoration-color: var(--vl-link-rule); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.vl-body a:hover { text-decoration-thickness: 2px; }
+.vl-body a.headerlink { visibility: hidden; color: var(--vl-muted); text-decoration: none; font: 400 0.7em var(--vl-ui); margin-left: 8px; }
+.vl-body h1:hover > a.headerlink, .vl-body h2:hover > a.headerlink, .vl-body h3:hover > a.headerlink,
+.vl-body h4:hover > a.headerlink, .vl-body dt:hover > a.headerlink, .vl-body caption:hover > a.headerlink,
+.vl-body a.headerlink:focus { visibility: visible; }
+.vl-body em { font-style: italic; }
+.vl-body strong { font-weight: 600; }
+.vl-body ul, .vl-body ol { padding-left: 1.3em; margin: 0 0 16px; }
+.vl-body li { margin: 0 0 6px; }
+.vl-body li > p { margin-bottom: 6px; }
+.vl-body ul li::marker { color: var(--vl-accent); }
+.vl-body ol li::marker { font: 400 0.9em var(--vl-ui); color: var(--vl-muted); }
+.vl-body hr { border: 0; border-top: 1px solid var(--vl-rule); margin: 40px 0; }
+.vl-body blockquote { margin: 24px 0; padding: 0 0 0 24px; border-left: 2px solid var(--vl-accent); font-style: italic; }
+.vl-body dl:not(.py) dt { font-weight: 600; margin-top: 16px; }
+.vl-body dl:not(.py) dd { margin: 4px 0 0 0; }
+.vl-body .footnote, .vl-body aside.footnote { font: 400 13px/1.5 var(--vl-ui); color: var(--vl-muted); }
+.vl-body .rubric { font: 500 16px var(--vl-ui); color: var(--vl-muted); margin: 24px 0 8px; }
+.vl-body img { max-width: 100%; height: auto; }
+.vl-body figure { margin: 32px 0; }
+.vl-body figcaption, .vl-body .caption-text { font: 400 14px/1.45 var(--vl-ui); color: var(--vl-muted); }
+.vl-body .math { font-size: 1em; }
+.vl-body div.math { margin: 24px 0; overflow-x: auto; overflow-y: hidden; }
+.vl-body span.eqno { float: right; font: 400 14px var(--vl-ui); color: var(--vl-muted); }
+
+/* Inline code: a quiet mono, no box around it. */
+.vl-body code.literal, .vl-body p code, .vl-body li code, .vl-body td code {
+  font: 400 0.86em var(--vl-mono); background: var(--vl-panel); padding: 1px 4px; color: var(--vl-ink);
+}
+.vl-body a code.literal, .vl-body a code { background: none; padding: 0; color: inherit; }
+
+/* ---------------------------------------------------------------- tables: set, not drawn */
+.vl-body table.docutils, .vl-body .vl-table table {
+  border-collapse: collapse; margin: 24px 0 32px; font: 400 15px/1.45 var(--vl-ui);
+  font-variant-numeric: tabular-nums lining-nums; display: block; overflow-x: auto; max-width: 100%;
+}
+.vl-body table.docutils th { font-weight: 500; color: var(--vl-muted); text-align: left; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--vl-ink); vertical-align: bottom; }
+.vl-body table.docutils td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--vl-rule); vertical-align: top; }
+.vl-body table.docutils td p, .vl-body table.docutils th p { margin: 0; max-width: none; }
+.vl-body table.docutils .text-right, .vl-body table.docutils td.vl-num { text-align: right; }
+.vl-body table.docutils .text-center { text-align: center; }
+.vl-body table caption { caption-side: bottom; text-align: left; padding-top: 8px; }
+
+/* ---------------------------------------------------------------- code: a footnote, not a terminal */
+.vl-body div[class^="highlight-"], .vl-body div[class*=" highlight-"] { margin: 24px 0; border: 1px solid var(--vl-rule); background: var(--vl-panel); }
+.vl-code-head {
+  display: flex; justify-content: space-between; align-items: center; padding: 6px 12px 6px 16px;
+  border-bottom: 1px solid var(--vl-rule); font: 400 14px/1.4 var(--vl-ui); color: var(--vl-muted);
+}
+.vl-copy { font: 500 14px var(--vl-ui); color: var(--vl-muted); background: none; border: 0; padding: 2px 4px; cursor: pointer; }
+.vl-copy:hover { color: var(--vl-ink); }
+.vl-body .highlight { background: none; }
+.vl-body .highlight pre {
+  margin: 0; padding: 16px; overflow-x: auto; background: none;
+  font: 400 14.5px/1.55 var(--vl-mono); color: var(--vl-ink); tab-size: 4;
+  font-variant-ligatures: none;
+}
+.highlight .k, .highlight .kn, .highlight .kc, .highlight .kd, .highlight .kr, .highlight .ow, .highlight .kp { color: var(--vl-code-keyword); }
+.highlight .s, .highlight .s1, .highlight .s2, .highlight .sa, .highlight .sb, .highlight .sd, .highlight .se,
+.highlight .si, .highlight .sh, .highlight .sx, .highlight .sr, .highlight .ss, .highlight .dl { color: var(--vl-code-string); }
+.highlight .m, .highlight .mf, .highlight .mi, .highlight .mh, .highlight .mo, .highlight .il { color: var(--vl-code-number); }
+.highlight .c, .highlight .c1, .highlight .cm, .highlight .ch, .highlight .cs, .highlight .cp, .highlight .gp, .highlight .go { color: var(--vl-muted); font-style: italic; }
+.highlight .gp, .highlight .go { font-style: normal; }
+.highlight .nf, .highlight .nc, .highlight .nn, .highlight .nb, .highlight .bp { color: var(--vl-ink); }
+.highlight .err { color: var(--vl-signal); }
+.highlight .hll { background: rgba(184, 145, 85, 0.18); display: block; }
+
+/* Notebook cells: the input as code, the output as plain text under it. */
+.vl-body .cell { margin: 24px 0; }
+.vl-body .cell .cell_input div[class^="highlight-"] { margin: 0; }
+.vl-body .cell_output { margin: 0; }
+.vl-body .cell_output .output div[class^="highlight-"] {
+  margin: 0; border: 1px solid var(--vl-rule); border-top: 0; background: var(--vl-paper);
+}
+.vl-body .cell_output pre { font: 400 14.5px/1.55 var(--vl-mono); color: var(--vl-ink); padding: 12px 16px; margin: 0; overflow-x: auto; }
+.vl-body .cell_output .output.text_html { margin: 0; }
+.vl-body .cell_output .output.stderr { display: none; }
+.vl-body .cell.tag_hide-input .cell_input, .vl-body .cell.tag_remove-input .cell_input { display: none; }
+
+/* Charts: inline SVG, text in the site's own fonts. */
+.vl-chart { margin: 32px 0; }
+.vl-chart svg { display: block; width: 100%; height: auto; max-width: 820px; }
+
+/* ---------------------------------------------------------------- notes, without boxes */
+.vl-body .admonition {
+  margin: 32px 0; padding: 16px 0 8px; border-top: 1px solid var(--vl-ink); border-bottom: 1px solid var(--vl-rule);
+  background: none;
+}
+.vl-body .admonition-title { font: 500 15px/1.4 var(--vl-ui); color: var(--vl-accent); margin: 0 0 8px; }
+.vl-body .admonition.warning .admonition-title, .vl-body .admonition.danger .admonition-title { color: var(--vl-signal); }
+.vl-body .admonition.warning .admonition-title::before, .vl-body .admonition.danger .admonition-title::before { content: "✕ "; }
+
+/* ---------------------------------------------------------------- API reference */
+.vl-body dl.py { margin: 40px 0 48px; }
+.vl-body dl.py > dt {
+  font: 400 15px/1.55 var(--vl-mono); padding: 12px 0 8px; border-top: 1px solid var(--vl-ink);
+  color: var(--vl-ink); word-break: break-word;
+}
+.vl-body dl.py > dt .sig-name { font-weight: 400; color: var(--vl-code-keyword); }
+.vl-body dl.py > dt .sig-prename { color: var(--vl-muted); }
+.vl-body dl.py > dt .property { font: italic 400 15px var(--vl-serif); color: var(--vl-muted); }
+.vl-body dl.py > dt em.sig-param, .vl-body dl.py > dt .sig-param { font-style: normal; }
+.vl-body dl.py > dt .viewcode-link { font: 400 14px var(--vl-ui); float: right; color: var(--vl-muted); }
+.vl-body dl.py > dd { margin: 12px 0 0 0; }
+.vl-body dl.py dl.py { margin: 32px 0; }
+.vl-body dl.py dl.py > dt { border-top-color: var(--vl-rule); }
+.vl-body dl.field-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 24px; margin: 16px 0; }
+.vl-body dl.field-list > dt { font: 500 15px/1.6 var(--vl-ui); color: var(--vl-muted); }
+.vl-body dl.field-list > dd { margin: 0; }
+.vl-body dl.field-list > dd > ul { list-style: none; padding: 0; }
+.vl-body dl.field-list > dd > ul > li { margin-bottom: 10px; }
+.vl-body dl.field-list > dd strong { font: 400 0.9em var(--vl-mono); font-weight: 400; }
+.vl-body .sig-paren, .vl-body .sig .p, .vl-body .sig .o { color: var(--vl-muted); }
+
+/* ---------------------------------------------------------------- home page */
+.vl-home .vl-body h2 { margin-top: 0; }
+.vl-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; margin: 0 0 64px; }
+.vl-columns > div { border-top: 1px solid var(--vl-ink); padding-top: 16px; }
+.vl-columns h3 { margin: 0 0 8px; font-size: 22px; }
+.vl-columns p { font-size: 17px; }
+.vl-home .vl-band { background: var(--vl-panel); margin: 0 calc(-1 * var(--vl-pad)); padding: 64px var(--vl-pad); }
+
+/* ---------------------------------------------------------------- pager and footer */
+.vl-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 96px; border-top: 1px solid var(--vl-ink); padding-top: 16px; }
+.vl-pager a { font: 400 18px/1.35 var(--vl-headline); font-weight: 600; color: var(--vl-ink); text-decoration: none; }
+.vl-pager a span { display: block; font: 400 14px var(--vl-ui); color: var(--vl-muted); margin-bottom: 4px; }
+.vl-pager a:hover { color: var(--vl-link); }
+.vl-next { grid-column: 2; text-align: right; }
+.vl-footer { background: var(--vl-panel); border-top: 1px solid var(--vl-rule); }
+.vl-footer-inner {
+  max-width: calc(var(--vl-max) + 2 * var(--vl-pad)); margin: 0 auto; padding: 40px var(--vl-pad) 64px;
+  font: 400 14px/1.5 var(--vl-ui); color: var(--vl-muted);
+}
+.vl-footer-inner p { margin: 0 0 8px; max-width: 72ch; }
+.vl-footer a { color: var(--vl-muted); text-decoration: underline; text-decoration-color: var(--vl-rule); }
+.vl-footer-mark { font: 600 18px var(--vl-headline) !important; color: var(--vl-ink); }
+
+/* ---------------------------------------------------------------- search page */
+.vl-body #search-results ul { list-style: none; padding: 0; }
+.vl-body #search-results li { border-top: 1px solid var(--vl-rule); padding: 12px 0; margin: 0; max-width: none; }
+.vl-body #search-results p.context { font: 400 15px/1.5 var(--vl-ui); color: var(--vl-muted); margin: 4px 0 0; }
+.vl-body #search-results h2 { border: 0; font-size: 22px; margin-top: 24px; }
+.vl-body form input[type="text"] { height: 40px; width: min(100%, 420px); padding: 0 12px; font: 400 16px var(--vl-ui); border: 1px solid var(--vl-ink); background: var(--vl-paper); color: var(--vl-ink); border-radius: 0; }
+.vl-body form input[type="submit"] { height: 40px; padding: 0 16px; font: 500 15px var(--vl-ui); background: var(--vl-ink); color: var(--vl-paper); border: 0; border-radius: 0; cursor: pointer; }
+.vl-body span.highlighted { background: rgba(184, 145, 85, 0.3); }
+
+/* ---------------------------------------------------------------- general index */
+.vl-body table.indextable { font: 400 15px/1.5 var(--vl-ui); width: 100%; }
+.vl-body table.indextable td { vertical-align: top; padding-right: 24px; }
+.vl-body table.indextable ul { list-style: none; padding: 0; margin: 0; }
+.vl-body div.genindex-jumpbox { font: 400 16px var(--vl-ui); margin: 16px 0 24px; }
+
+/* ---------------------------------------------------------------- narrow screens */
+@media (max-width: 1180px) {
+  .vl-page { grid-template-columns: 220px minmax(0, 1fr); }
+  .vl-onpage { display: none; }
+  .vl-sections ul { gap: 16px; }
+  .vl-search input { width: 150px; }
+}
+@media (max-width: 900px) {
+  .vl-bar { flex-wrap: wrap; gap: 0 16px; padding-top: 8px; padding-bottom: 8px; }
+  .vl-sections { order: 3; width: 100%; overflow-x: auto; }
+  .vl-sections a { padding: 12px 0 10px; }
+  .vl-search input { width: 120px; }
+  .vl-menu { display: inline-flex; }
+  .vl-page { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 24px; }
+  .vl-body { grid-column: 1; }
+  .vl-sidebar { display: none; grid-column: 1; margin-bottom: 32px; border-bottom: 1px solid var(--vl-ink); padding-bottom: 16px; }
+  .vl-sidebar.vl-open { display: block; }
+  .vl-sidebar > ul { position: static; max-height: none; }
+  .vl-cover { grid-template-columns: minmax(0, 1fr); padding-bottom: 40px; }
+  .vl-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .vl-search { display: none; }
+  .vl-body dl.field-list { grid-template-columns: minmax(0, 1fr); }
+  .vl-pager { grid-template-columns: minmax(0, 1fr); }
+  .vl-next { grid-column: 1; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+@media print {
+  .vl-masthead .vl-tools, .vl-sections, .vl-sidebar, .vl-onpage, .vl-pager, .vl-copy { display: none !important; }
+  .vl-page { display: block; padding: 0; }
+  .vl-masthead { background: none; color: #16131A; }
+  .vl-masthead a { color: #16131A; }
+}
+
+/* ---------------------------------------------------------------- design page swatches */
+.vl-swatch { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;
+  outline: 1px solid var(--vl-rule); }
