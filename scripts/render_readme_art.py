@@ -3,7 +3,8 @@
 Every picture is an SVG with its lettering converted to outlines, so it looks the
 same on any machine without loading a font, and every animation is CSS that runs
 once (apart from one slow pulse) and stops for readers who ask for reduced motion.
-The accuracy chart is computed by Vollum itself each time this script runs.
+The accuracy and calendar charts are computed by Vollum itself each time this
+script runs.
 
 Fonts: put the static instances listed in ``assets/fonts/README.md`` in
 ``assets/fonts/`` first. Then, from the repository root:
@@ -15,6 +16,7 @@ It writes ``assets/readme/*.svg``. Commit those files; the fonts stay local.
 
 from __future__ import annotations
 
+import datetime as dt
 import math
 from dataclasses import dataclass
 from functools import cache
@@ -27,6 +29,7 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
 import vollum
+from vollum.data import sample_chain
 
 ROOT = Path(__file__).resolve().parents[1]
 FONTS = ROOT / "assets" / "fonts"
@@ -52,6 +55,7 @@ PALETTES = {
         "brass": "#B89155",
         "brass_text": "#7A5C2C",
         "model": "#4A0F1D",
+        "signal": "#B8301A",
     },
     "dark": {
         "page": "#120B0E",
@@ -65,8 +69,12 @@ PALETTES = {
         "brass": "#CDA66A",
         "brass_text": "#CDA66A",
         "model": "#E3A6AE",
+        "signal": "#F06A4A",
     },
 }
+
+# The surface ramp from docs/design/tokens.css, pale porcelain to deep oxblood.
+SURFACE_RAMP = ("#F3E9DC", "#E4CFA9", "#CFA46E", "#A86A4B", "#7E3437", "#5B1726", "#3B0B18")
 
 MOTION = """
 @keyframes draw { from { stroke-dashoffset: var(--l); } to { stroke-dashoffset: 0; } }
@@ -338,12 +346,12 @@ STEPS = (
     ("Clean", "drop bad quotes"),
     ("Forwards", "put–call parity"),
     ("Implied vol", "Let’s Be Rational"),
-    ("Fit", "SVI now, SSVI next"),
-    ("Check", "butterfly now"),
+    ("Fit", "SVI and SSVI"),
+    ("Check", "butterfly, calendar"),
     ("Use", "density, charts"),
 )
-DONE = {"Quotes", "Clean", "Forwards", "Implied vol"}
-STARTED = {"Fit", "Check"}
+DONE = {"Quotes", "Clean", "Forwards", "Implied vol", "Fit", "Check", "Use"}
+STARTED: set[str] = set()
 
 
 def pipeline(edition: str) -> str:
@@ -356,7 +364,7 @@ def pipeline(edition: str) -> str:
     )
     body.append(
         text(
-            "Solid brass is built and tested, an outline is under way, and the rest ships with version 0.1.",
+            "Solid brass is built and tested. All seven work today; version 0.1 adds the docs and the release.",
             SANS,
             15,
             64,
@@ -432,8 +440,9 @@ def pipeline(edition: str) -> str:
     return _svg(
         w,
         h,
-        "Seven steps from quotes to a surface. Quotes, cleaning, forwards and implied "
-        "volatility are built; the SVI fit and the butterfly check are under way",
+        "Seven steps from quotes to a surface, all built and tested: quotes, cleaning, "
+        "forwards, implied volatility, the SVI and SSVI fits, the arbitrage checks, and "
+        "density and charts",
         body,
     )
 
@@ -577,6 +586,181 @@ def accuracy(edition: str) -> str:
     return _svg(w, h, f"Round-trip implied volatility errors; worst {worst:.1e}", body)
 
 
+# --- calendar: per-expiry SVI against SSVI on the sample chain ---------------------------
+
+
+def _ramp(stops: tuple[str, ...], x: float) -> str:
+    """A color a fraction x of the way along a ramp of hex stops."""
+    rgb = np.array([[int(h[i : i + 2], 16) for i in (1, 3, 5)] for h in stops], dtype=float)
+    pos = x * (len(stops) - 1)
+    i = min(int(pos), len(stops) - 2)
+    mix = rgb[i] + (pos - i) * (rgb[i + 1] - rgb[i])
+    return "#" + "".join(f"{round(v):02X}" for v in mix)
+
+
+def calendar_data() -> tuple[list[str], np.ndarray, np.ndarray, np.ndarray, int]:
+    """Total variance by expiry on the sample chain, from SVI per expiry and from SSVI."""
+    chain = sample_chain().clean(max_age=dt.timedelta(minutes=15))
+    vols = vollum.implied_vol(chain, vollum.forwards(chain))
+    smiles = [vollum.fit_svi(vols, expiry=e) for e in vols.expiries]
+    surface = vollum.fit_ssvi(vols)
+    k = np.linspace(-0.4, 1.5, 191)
+    svi = np.array([s.params.total_variance(k) for s in smiles])
+    ssvi = np.array([surface.params.total_variance(k, t) for t in surface.theta])
+    names = [f"{e.astype('datetime64[D]').item():%b %Y}" for e in vols.expiries]
+    crossed = len(vollum.check_calendar(smiles).failures)
+    return names, k, svi, ssvi, crossed
+
+
+def calendar(edition: str) -> str:
+    """Side by side: SVI fitted one expiry at a time crosses itself; SSVI cannot."""
+    c = PALETTES[edition]
+    names, k, svi, ssvi, crossed = calendar_data()
+    w, h = 1280, 600
+    top, bottom = 196, 500
+    lo, hi = 0.0, 0.05
+    panels = ((64, 560), (690, 1186))
+    stops = tuple(SURFACE_RAMP)
+    shades = (
+        np.linspace(0.55, 0.0, len(names))
+        if edition == "dark"
+        else np.linspace(0.35, 1.0, len(names))
+    )
+    colors = [_ramp(stops, x) for x in shades]
+
+    def ypos(v: np.ndarray | float) -> np.ndarray | float:
+        return bottom - (np.asarray(v) - lo) / (hi - lo) * (bottom - top)
+
+    body = [_el("rect", width=w, height=h, fill=c["page"])]
+    body.append(
+        text(
+            "Fitted one by one, the smiles cross. Fitted together, they cannot.",
+            SERIF,
+            34,
+            64,
+            70,
+            c["ink"],
+            cls="rise",
+        )
+    )
+    body.append(
+        text(
+            "Total variance on Vollum’s sample chain, one line per expiry, longest at the top. "
+            "Red marks calendar arbitrage.",
+            SANS,
+            15,
+            64,
+            104,
+            c["muted"],
+            cls="fade",
+            delay=0.3,
+        )
+    )
+    headings = (
+        f"SVI, one expiry at a time: {crossed} of {len(names) - 1} pairs cross",
+        "SSVI, all expiries at once: none cross",
+    )
+    for p, ((left, right), curves, heading) in enumerate(
+        zip(panels, (svi, ssvi), headings, strict=True)
+    ):
+
+        def xpos(
+            v: np.ndarray | float, left: float = left, right: float = right
+        ) -> np.ndarray | float:
+            return left + (np.asarray(v) - k[0]) / (k[-1] - k[0]) * (right - left)
+
+        body.append(text(heading, SANS_MEDIUM, 17, left, top - 34, c["ink"], cls="fade", delay=0.4))
+        for v in (0.0, 0.01, 0.02, 0.03, 0.04, 0.05):
+            y = float(ypos(v))
+            fill = c["ink"] if v == 0.0 else c["rule"]
+            body.append(_el("rect", x=left, y=f"{y:.1f}", width=right - left, height=1, fill=fill))
+            if p == 0:
+                body.append(text(f"{v:.2f}", MONO, 14, left - 12, y + 5, c["muted"], anchor="end"))
+        for v in (0.0, 0.5, 1.0, 1.5):
+            body.append(
+                text(f"{v:g}", MONO, 14, float(xpos(v)), bottom + 30, c["muted"], anchor="middle")
+            )
+        body.append(
+            text(
+                "Log-moneyness, ln(K / F)",
+                SANS,
+                14,
+                (left + right) / 2,
+                bottom + 60,
+                c["muted"],
+                anchor="middle",
+            )
+        )
+        clip = f"clip-{edition}-{p}"
+        body.append(
+            f'<clipPath id="{clip}"><rect x="{left}" y="{top - 8}" '
+            f'width="{right - left}" height="{bottom - top + 8}"/></clipPath>'
+        )
+        ends = []
+        for i, (wv, color) in enumerate(zip(curves, colors, strict=True)):
+            xs, ys = xpos(k), ypos(wv)
+            body.append(
+                _el(
+                    "path",
+                    d=_poly(xs, ys),
+                    stroke=color,
+                    stroke_width=2.5,
+                    fill="none",
+                    clip_path=f"url(#{clip})",
+                    cls="draw",
+                    length=_length(xs, ys),
+                    delay=0.6 + 0.15 * i,
+                )
+            )
+            if i > 0:
+                below = wv < curves[i - 1]
+                runs = np.flatnonzero(np.diff(np.concatenate([[0], below.astype(int), [0]])))
+                for start, stop in zip(runs[::2], runs[1::2], strict=True):
+                    seg = slice(start, stop)
+                    body.append(
+                        _el(
+                            "path",
+                            d=_poly(xs[seg], ys[seg]),
+                            stroke=c["signal"],
+                            stroke_width=5,
+                            stroke_linecap="round",
+                            fill="none",
+                            clip_path=f"url(#{clip})",
+                            cls="fade",
+                            delay=2.4,
+                        )
+                    )
+            ends.append(float(ys[-1]))
+        # Label each line where it ends, nudged apart so that none overlap.
+        order = np.argsort(ends)[::-1]
+        placed: list[float] = []
+        for i in order:
+            y = ends[i] if not placed else min(ends[i], placed[-1] - 18)
+            placed.append(y)
+        shift = float(np.mean([placed[j] - ends[i] for j, i in enumerate(order)]))
+        for j, i in enumerate(order):
+            body.append(
+                text(
+                    names[i],
+                    SANS,
+                    14,
+                    right + 10,
+                    placed[j] - shift + 5,
+                    colors[i],
+                    cls="fade",
+                    delay=1.6,
+                )
+            )
+    return _svg(
+        w,
+        h,
+        f"Total variance by expiry on the sample chain. Fitted one expiry at a time, "
+        f"{crossed} of {len(names) - 1} pairs of smiles cross, which is calendar arbitrage; "
+        "the SSVI surface fitted to all expiries at once has no crossings.",
+        body,
+    )
+
+
 def divider(edition: str) -> str:
     """A brass hairline with an oxblood lozenge, opening from the center."""
     c = PALETTES[edition]
@@ -603,6 +787,7 @@ def main() -> None:
         ("hero", hero),
         ("pipeline", pipeline),
         ("accuracy", accuracy),
+        ("calendar", calendar),
         ("divider", divider),
     ):
         for edition in PALETTES:

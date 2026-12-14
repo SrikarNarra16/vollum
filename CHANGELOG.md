@@ -35,6 +35,27 @@ Every change a user could notice is listed here. The format follows
   with butterfly arbitrage, as a `ButterflyReport`.
 - The Vollum chart style for Matplotlib, `vollum.plot.style()`, in light and
   night editions, with the `vollum_surface` and `vollum_violation` color ramps.
+- `fit_ssvi()`, which fits Gatheral and Jacquier's SSVI surface to every expiry
+  of a chain at once, with power-law (`PowerLawPhi`, the default) or Heston-like
+  (`HestonLikePhi`) curvature, and keeps the parameters inside the paper's
+  no-arbitrage conditions. It returns an `SSVISurface` that gives total
+  variance, vols, forwards and discount factors at any strike and date.
+- `SSVI`, the surface's parameters, with total variance, its derivatives and
+  each expiry's smile as a `RawSVI`.
+- `check_calendar()`, which finds every strike range where total variance falls
+  between consecutive expiries of SVI fits, as a `CalendarReport` of
+  `CalendarPair`s.
+- `SSVISurface.check_arbitrage()`, a `SurfaceReport` covering butterfly and
+  calendar arbitrage at the fitted expiries and the parameter conditions that
+  cover the dates between them.
+- `SVISmile.density()` and `SSVISurface.density()`, the risk-neutral density and
+  distribution by Breeden and Litzenberger's formula, as a `Density` with
+  `quantile()`.
+- `vollum.data.sample_chain()`, a synthetic chain of 691 quotes across six
+  expiries with the faults real data has, under Vollum's own licence, and the
+  script that makes it.
+- Charts in the house style: `vollum.plot.smile()`, `vollum.plot.total_variance()`
+  and `vollum.plot.density()`, each with a title that states what it shows.
 
 ### Changed
 

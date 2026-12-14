@@ -20,9 +20,12 @@ def _printed(code: str) -> list[str]:
     for i, line in enumerate(lines):
         if line.startswith("print("):
             for follow in lines[i + 1 :]:
-                if not follow.startswith("# "):
+                if follow == "#":  # a blank line in the output
+                    out.append("")
+                elif follow.startswith("# "):
+                    out.append(follow[2:])
+                else:
                     break
-                out.append(follow[2:])
     return out
 
 

@@ -16,10 +16,11 @@ style fit for a research note. It is written in NumPy and SciPy, typed
 throughout, and tested against published values and arbitrary-precision
 references.
 
-**Status.** Vollum is in its first weeks and not yet on PyPI. Pricing, Greeks
-and implied volatility are done and tested, and so is the road from a raw chain
-to a checked smile for each expiry. Fitting across expiries comes next. See the
-[roadmap](#roadmap).
+**Status.** Vollum is in its first weeks and not yet on PyPI. The whole road
+from a raw chain to an arbitrage-free surface works and is tested: implied
+volatility, cleaning, forwards, SVI and SSVI fits, arbitrage checks, the
+risk-neutral density and charts. Documentation and the first release come next.
+See the [roadmap](#roadmap).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
@@ -30,7 +31,7 @@ to a checked smile for each expiry. Fitting across expiries comes next. See the
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/pipeline-dark.svg">
-  <img alt="Seven steps from quotes to a surface. Quotes, cleaning, forwards and implied volatility are built and tested; the SVI fit and the butterfly check are under way; the rest ships with version 0.1." src="assets/readme/pipeline-light.svg" width="100%">
+  <img alt="Seven steps from quotes to a surface, all built and tested: quotes, cleaning, forwards, implied volatility, the SVI and SSVI fits, the arbitrage checks, and density and charts." src="assets/readme/pipeline-light.svg" width="100%">
 </picture>
 
 - **Prices** for European calls and puts under Black–Scholes–Merton (spot, rate,
@@ -60,7 +61,22 @@ to a checked smile for each expiry. Fitting across expiries comes next. See the
 - **Butterfly arbitrage checks** with Durrleman's condition, scanned across the
   whole smile and refined to the exact strikes where it fails, along with the
   wing slopes and the minimum variance.
-- **A chart style** for Matplotlib that follows the Vollum design language.
+- **SSVI across expiries**, Gatheral and Jacquier's surface, fitted to every
+  expiry at once. The fit keeps its parameters inside the paper's no-arbitrage
+  conditions, so the surface is free of static arbitrage by construction, at the
+  fitted expiries and every date between them.
+- **Calendar arbitrage checks** for smiles fitted one expiry at a time: every
+  strike range where total variance falls from one expiry to the next, found
+  to the root.
+- **Risk-neutral density** from any smile or surface by Breeden and
+  Litzenberger's formula, worked out from the smile's own derivatives rather
+  than by differencing prices, with its distribution and quantiles.
+- **A sample chain** of 691 quotes across six expiries, with the faults real
+  data has, to learn on and test against. It is synthetic, so it carries no
+  licence beyond Vollum's own.
+- **Charts** of a smile against its quotes, of total variance across expiries,
+  and of the density, in the Vollum house style by day and by night.
+  Matplotlib stays optional: `pip install "vollum[plot]"`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
@@ -89,6 +105,12 @@ and Windows.
 | Raw SVI fit | any smile SVI can make, refitted from 25 points | 1e-11 of the largest variance |
 | Durrleman's g | the density from 50-digit second differences of prices | relative 1e-10 |
 | Butterfly check | Gatheral and Jacquier's theorem 4.2, and their example 3.1 | every case |
+| SSVI total variance and its slopes | `mpmath` at 60 digits | relative 1e-13 |
+| SSVI fit | the surface a chain was priced from | relative 1e-10 in θ, 1e-8 in curvature |
+| SSVI free of arbitrage | Gatheral and Jacquier's theorems 4.1 and 4.2, checked on a grid | every case |
+| Calendar check | the crossing points of two smiles, by `mpmath` root finding | 1e-13 in log-moneyness |
+| Density and its distribution | Breeden and Litzenberger, from 60-digit differences of prices | relative 1e-12 |
+| Density of a flat smile | Black's lognormal | relative 1e-12 |
 
 Here ε is machine epsilon, and h and t are the scaled moneyness and volatility
 of Jäckel's paper. Property tests draw thousands of random inputs per run
@@ -147,52 +169,80 @@ with vollum.plot.style():  # or style(dark=True)
     ax.set_title("The smile is steepest at the shortest expiry")
 ```
 
-### From a chain to a checked smile
+### From a chain to an arbitrage-free surface
 
-A sample dataset arrives later in version 0.1. Until then, this prices a
-chain from a smile we know and recovers it:
+Vollum ships a sample chain: 691 quotes on an index, across six expiries, with
+the faults real data has. It is synthetic, so you can use it for anything.
 
 ```python
-import numpy as np
-import pandas as pd
+import datetime as dt
 import vollum as vl
+from vollum.data import sample_chain
 
-truth = vl.RawSVI(a=0.02, b=0.15, rho=-0.6, m=0.03, sigma=0.12)
-forward, discount, years = 4850.0, 0.99, 91 / 365
-strikes = forward * np.exp(np.linspace(-0.5, 0.35, 30))
-vol = truth.vol(np.log(strikes / forward), years)
-prices = np.concatenate(
-    [
-        vl.black76_price(forward, strikes, years, vol, discount=discount, kind="call"),
-        vl.black76_price(forward, strikes, years, vol, discount=discount, kind="put"),
-    ]
-)
-quotes = pd.DataFrame(
-    {
-        "expiry": pd.Timestamp("2027-04-16"),
-        "strike": np.tile(strikes, 2),
-        "kind": ["call"] * 30 + ["put"] * 30,
-        "bid": prices * 0.98,
-        "ask": prices * 1.02,
-    }
-)
-quotes.loc[0, "bid"] = quotes.loc[0, "ask"] + 1.0  # a crossed quote
-quotes.loc[59, "bid"] = 0.0  # a put nobody bids for
-
-chain = vl.OptionChain.from_frame(quotes, valuation="2027-01-15").clean()
+chain = sample_chain().clean(max_age=dt.timedelta(minutes=15))
 print(chain.report)
-# Kept 58 of 60 quotes. Dropped 2:
-#   1 crossed (bid above ask)
-#   1 zero bid
+# Kept 634 of 691 quotes. Dropped 57:
+#    1 crossed (bid above ask)
+#   47 zero bid
+#    8 stale
+#    1 duplicate
 
-curve = vl.forwards(chain)  # 4850.0 and 0.99, from put–call parity
-vols = vl.implied_vol(chain, curve)  # out-of-the-money quotes by default
-smile = vl.fit_svi(vols)
-smile
-# SVISmile(2027-04-16, a=0.02, b=0.15, rho=-0.6, m=0.03, sigma=0.12; 30 quotes, rmse 5.85e-16)
+curve = vl.forwards(chain)  # forward and discount factor for each expiry
+vols = vl.implied_vol(chain, curve)
+surface = vl.fit_ssvi(vols)  # every expiry at once
+print(surface)
+# SSVI surface, power-law curvature: rho=-0.6931, eta=1.105, gamma=0.4015.
+# Fitted to 289 quotes; rmse 0.16 vol points, worst 0.49.
+#
+# expiry       years     forward  ATM vol
+# 2027-02-19   0.094     4823.83   18.35%
+# 2027-03-19   0.171     4833.09   18.85%
+# 2027-04-16   0.247     4842.36   19.26%
+# 2027-06-18   0.420     4863.29   19.92%
+# 2027-09-17   0.669     4893.73   20.45%
+# 2027-12-17   0.919     4924.31   20.69%
 
-print(smile.check_arbitrage())
-# No butterfly arbitrage: g stays at or above 0.2461, and the wing slopes are 0.2400 and 0.0600.
+print(surface.check_arbitrage())
+# No static arbitrage at the 6 fitted expiries: every smile passes Durrleman's condition, and total variance rises with the expiry at every strike.
+# The parameters meet Gatheral and Jacquier's conditions, so expiries in between are free of static arbitrage too.
+```
+
+Fit each expiry on its own and every smile passes the butterfly check, yet
+the smiles cross in the wing, which is calendar arbitrage:
+
+```python
+smiles = [vl.fit_svi(vols, expiry=e) for e in vols.expiries]
+print(vl.check_calendar(smiles))
+# Calendar arbitrage between 2 of 5 pairs of expiries.
+#   2027-04-16 to 2027-06-18: total variance falls for every k above 0.5318, and by more the further out the wing goes.
+#   2027-09-17 to 2027-12-17: total variance falls for every k above 1.1708, and by more the further out the wing goes.
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/calendar-dark.svg">
+  <img alt="Total variance by expiry on the sample chain. Fitted one expiry at a time, 2 of 5 pairs of smiles cross, which is calendar arbitrage; the SSVI surface fitted to all expiries at once has no crossings." src="assets/readme/calendar-light.svg" width="100%">
+</picture>
+
+The surface gives a volatility for any strike and date, and the market's
+distribution for the underlying at each expiry:
+
+```python
+print(round(float(surface.vol(4800.0, "2027-05-21")), 4))  # between two expiries
+# 0.2018
+
+density = surface.density("2027-03-19")
+print(density.quantile([0.1, 0.5, 0.9]).round())
+# [4315. 4901. 5257.]
+```
+
+Three charts show it all, each with a title that says what it shows:
+
+```python
+import vollum.plot
+
+vollum.plot.smile(surface, vols, expiry="2027-03-19")  # the fit against its quotes
+vollum.plot.total_variance(smiles)  # crossings in red
+vollum.plot.density(density, dark=True)  # the middle 80% shaded
 ```
 
 A smile can look fine and still allow arbitrage. This one, from Gatheral and
@@ -216,7 +266,7 @@ print(vogt.check_arbitrage(forward=4850.0))
 
 | Version | What it adds |
 | --- | --- |
-| 0.1 Core | Prices, Greeks and implied vol (done); chain cleaning and forwards (done); SVI per expiry (done) and SSVI across expiries; butterfly (done) and calendar arbitrage checks; a sample dataset; risk-neutral density; smile, heatmap and density charts; docs |
+| 0.1 Core | Prices, Greeks and implied vol (done); chain cleaning and forwards (done); SVI per expiry and SSVI across expiries (done); butterfly and calendar arbitrage checks (done); a sample dataset (done); risk-neutral density (done); smile, total variance and density charts (done); docs |
 | 0.2 Models | SABR, extended SSVI, data loaders |
 | 0.3 Dynamics | Heston calibration, Dupire local volatility, an optional Numba backend, conda-forge |
 | 0.4 Products | Variance swaps, a VIX-style index, sticky-strike and sticky-delta scenarios |
@@ -247,6 +297,9 @@ for you. Please also cite the method you relied on:
 - J. Gatheral and A. Jacquier, "Arbitrage-free SVI volatility surfaces",
   *Quantitative Finance* 14(1), 59–71, 2014.
   [doi:10.1080/14697688.2013.819986](https://doi.org/10.1080/14697688.2013.819986)
+- D. T. Breeden and R. H. Litzenberger, "Prices of state-contingent claims
+  implicit in option prices", *Journal of Business* 51(4), 621–651, 1978.
+  [doi:10.1086/296025](https://doi.org/10.1086/296025)
 
 ## License
 
@@ -257,4 +310,4 @@ BSD 3-Clause. See [LICENSE](LICENSE).
   <img alt="" src="assets/readme/divider-light.svg" width="100%">
 </picture>
 
-<sub>Vollum is set in Source Serif 4 and IBM Plex. Its artwork is drawn by <code>scripts/render_readme_art.py</code>; the accuracy chart is recomputed by the library each time it runs.</sub>
+<sub>Vollum is set in Source Serif 4 and IBM Plex. Its artwork is drawn by <code>scripts/render_readme_art.py</code>; the accuracy and calendar charts are recomputed by the library each time it runs.</sub>
