@@ -18,6 +18,13 @@ type OptionKind = str | npt.ArrayLike
 """``"call"`` or ``"put"``, or an array of those strings, or of ``+1`` (call) and ``-1`` (put)."""
 
 
+def read_only[T: np.generic](arr: npt.NDArray[T]) -> npt.NDArray[T]:
+    """A read-only view of ``arr``, for the arrays held by Vollum's frozen results."""
+    view = arr.view()
+    view.setflags(write=False)
+    return view
+
+
 def as_float_array(value: ArrayLike) -> FloatArray:
     """Return ``value`` as a ``float64`` array without copying when it already is one."""
     return np.asarray(value, dtype=np.float64)

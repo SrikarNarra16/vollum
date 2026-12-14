@@ -1,8 +1,14 @@
 """Vollum: arbitrage-free implied volatility surfaces for Python.
 
-Version 0.1 is being built in the open. This release contains the pricing core:
-Black-76 and Black–Scholes prices and Greeks, and vectorized implied volatility by
-Jäckel's "Let's Be Rational" with a bracketed fallback.
+Version 0.1 is being built in the open. So far it has the pricing core and the first
+steps from quotes to a smile:
+
+- Black-76 and Black–Scholes prices and Greeks, and vectorized implied volatility by
+  Jäckel's "Let's Be Rational" with a bracketed fallback.
+- An option chain read from pandas, Polars or PyArrow, with quote cleaning that says
+  what it dropped and why.
+- Forwards and discount factors for each expiry from put–call parity.
+- A raw SVI fit for each expiry and a butterfly arbitrage check of the fitted smile.
 
 Examples:
     >>> import vollum as vl
@@ -12,6 +18,7 @@ Examples:
 """
 
 from vollum._normalized import normalized_black, normalized_vega
+from vollum.arbitrage import ButterflyReport, durrleman_g
 from vollum.black import (
     Greeks,
     black76_greeks,
@@ -19,23 +26,39 @@ from vollum.black import (
     black_scholes_greeks,
     black_scholes_price,
 )
+from vollum.chain import CleaningReport, OptionChain
+from vollum.forward import ForwardCurve, forwards
 from vollum.iv import (
     ImpliedVolError,
+    ImpliedVols,
+    implied_vol,
     implied_vol_black76,
     implied_vol_black_scholes,
     normalized_implied_vol,
 )
+from vollum.svi import RawSVI, SVISmile, fit_svi
 
 __version__ = "0.1.0.dev0"
 
 __all__ = [
+    "ButterflyReport",
+    "CleaningReport",
+    "ForwardCurve",
     "Greeks",
     "ImpliedVolError",
+    "ImpliedVols",
+    "OptionChain",
+    "RawSVI",
+    "SVISmile",
     "__version__",
     "black76_greeks",
     "black76_price",
     "black_scholes_greeks",
     "black_scholes_price",
+    "durrleman_g",
+    "fit_svi",
+    "forwards",
+    "implied_vol",
     "implied_vol_black76",
     "implied_vol_black_scholes",
     "normalized_black",

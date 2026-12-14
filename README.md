@@ -16,9 +16,10 @@ style fit for a research note. It is written in NumPy and SciPy, typed
 throughout, and tested against published values and arbitrary-precision
 references.
 
-**Status.** Vollum is in its first weeks and not yet on PyPI. The pricing,
-Greeks and implied-volatility layer is done and tested; surface fitting and
-arbitrage checks come next. See the [roadmap](#roadmap).
+**Status.** Vollum is in its first weeks and not yet on PyPI. Pricing, Greeks
+and implied volatility are done and tested, and so is the road from a raw chain
+to a checked smile for each expiry. Fitting across expiries comes next. See the
+[roadmap](#roadmap).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
@@ -29,7 +30,7 @@ arbitrage checks come next. See the [roadmap](#roadmap).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/pipeline-dark.svg">
-  <img alt="Seven steps from quotes to a surface. Step four, implied volatility, is built and tested; the rest ships with version 0.1." src="assets/readme/pipeline-light.svg" width="100%">
+  <img alt="Seven steps from quotes to a surface. Quotes, cleaning, forwards and implied volatility are built and tested; the SVI fit and the butterfly check are under way; the rest ships with version 0.1." src="assets/readme/pipeline-light.svg" width="100%">
 </picture>
 
 - **Prices** for European calls and puts under Black–Scholes–Merton (spot, rate,
@@ -45,6 +46,20 @@ arbitrage checks come next. See the [roadmap](#roadmap).
   maximum has no implied volatility. Vollum returns `nan` for it, or, with
   `on_error="raise"`, tells you how many prices failed, why, and where the first
   one is.
+- **Option chains** from pandas, Polars or PyArrow, through
+  [Narwhals](https://narwhals-dev.github.io/narwhals/), or from plain arrays.
+- **Quote cleaning** that drops crossed, unbid, expired, stale and duplicate
+  quotes and keeps a report of every row it dropped and why, so nothing goes
+  missing silently.
+- **Forwards and discount factors** for each expiry from put–call parity. The
+  line is fitted by Huber regression with each pair scaled by its own bid–ask
+  band, so one bad quote cannot drag the forward away.
+- **Raw SVI** fitted to each expiry by the quasi-explicit method: the three
+  linear parameters are solved exactly for each pair of the other two, which
+  makes the fit fast and free of starting guesses.
+- **Butterfly arbitrage checks** with Durrleman's condition, scanned across the
+  whole smile and refined to the exact strikes where it fails, along with the
+  wing slopes and the minimum variance.
 - **A chart style** for Matplotlib that follows the Vollum design language.
 
 <picture>
@@ -70,6 +85,10 @@ and Windows.
 | Vol from a 60-digit reference price | `mpmath` root finding | relative 1e-13 |
 | Greeks | Richardson finite differences | relative 1e-7 (first order), 1e-5 (second) |
 | Implied vol of a 10,000-option chain | the vols it was priced from | relative 1e-12, in one call |
+| Forward and discount factor | the values a synthetic chain was priced with | relative 1e-10 |
+| Raw SVI fit | any smile SVI can make, refitted from 25 points | 1e-11 of the largest variance |
+| Durrleman's g | the density from 50-digit second differences of prices | relative 1e-10 |
+| Butterfly check | Gatheral and Jacquier's theorem 4.2, and their example 3.1 | every case |
 
 Here ε is machine epsilon, and h and t are the scaled moneyness and volatility
 of Jäckel's paper. Property tests draw thousands of random inputs per run
@@ -128,6 +147,66 @@ with vollum.plot.style():  # or style(dark=True)
     ax.set_title("The smile is steepest at the shortest expiry")
 ```
 
+### From a chain to a checked smile
+
+A sample dataset arrives later in version 0.1. Until then, this prices a
+chain from a smile we know and recovers it:
+
+```python
+import numpy as np
+import pandas as pd
+import vollum as vl
+
+truth = vl.RawSVI(a=0.02, b=0.15, rho=-0.6, m=0.03, sigma=0.12)
+forward, discount, years = 4850.0, 0.99, 91 / 365
+strikes = forward * np.exp(np.linspace(-0.5, 0.35, 30))
+vol = truth.vol(np.log(strikes / forward), years)
+prices = np.concatenate(
+    [
+        vl.black76_price(forward, strikes, years, vol, discount=discount, kind="call"),
+        vl.black76_price(forward, strikes, years, vol, discount=discount, kind="put"),
+    ]
+)
+quotes = pd.DataFrame(
+    {
+        "expiry": pd.Timestamp("2027-04-16"),
+        "strike": np.tile(strikes, 2),
+        "kind": ["call"] * 30 + ["put"] * 30,
+        "bid": prices * 0.98,
+        "ask": prices * 1.02,
+    }
+)
+quotes.loc[0, "bid"] = quotes.loc[0, "ask"] + 1.0  # a crossed quote
+quotes.loc[59, "bid"] = 0.0  # a put nobody bids for
+
+chain = vl.OptionChain.from_frame(quotes, valuation="2027-01-15").clean()
+print(chain.report)
+# Kept 58 of 60 quotes. Dropped 2:
+#   1 crossed (bid above ask)
+#   1 zero bid
+
+curve = vl.forwards(chain)  # 4850.0 and 0.99, from put–call parity
+vols = vl.implied_vol(chain, curve)  # out-of-the-money quotes by default
+smile = vl.fit_svi(vols)
+smile
+# SVISmile(2027-04-16, a=0.02, b=0.15, rho=-0.6, m=0.03, sigma=0.12; 30 quotes, rmse 5.85e-16)
+
+print(smile.check_arbitrage())
+# No butterfly arbitrage: g stays at or above 0.2461, and the wing slopes are 0.2400 and 0.0600.
+```
+
+A smile can look fine and still allow arbitrage. This one, from Gatheral and
+Jacquier's paper, has positive variance and gentle wings, yet its implied
+density is negative between two strikes:
+
+```python
+vogt = vl.RawSVI(a=-0.0410, b=0.1331, rho=0.3060, m=0.3586, sigma=0.4153)
+print(vogt.check_arbitrage(forward=4850.0))
+# Butterfly arbitrage.
+#   g falls to -0.03286 at k = 0.8793, negative on
+#     k from 0.6424 to 1.2569 (strikes 9,220.11 to 17,045.59)
+```
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
   <img alt="" src="assets/readme/divider-light.svg" width="100%">
@@ -137,8 +216,8 @@ with vollum.plot.style():  # or style(dark=True)
 
 | Version | What it adds |
 | --- | --- |
-| 0.1 Core | Prices, Greeks and implied vol (done); chain cleaning and forwards; SVI per expiry and SSVI across expiries; butterfly and calendar arbitrage checks; risk-neutral density; smile, heatmap and density charts; docs |
-| 0.2 Models | SABR, extended SSVI, data loaders, Polars support |
+| 0.1 Core | Prices, Greeks and implied vol (done); chain cleaning and forwards (done); SVI per expiry (done) and SSVI across expiries; butterfly (done) and calendar arbitrage checks; a sample dataset; risk-neutral density; smile, heatmap and density charts; docs |
+| 0.2 Models | SABR, extended SSVI, data loaders |
 | 0.3 Dynamics | Heston calibration, Dupire local volatility, an optional Numba backend, conda-forge |
 | 0.4 Products | Variance swaps, a VIX-style index, sticky-strike and sticky-delta scenarios |
 | 1.0 Stable | A frozen API, complete docs, a deprecation policy and a paper for the Journal of Open Source Software |

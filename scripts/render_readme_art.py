@@ -338,15 +338,16 @@ STEPS = (
     ("Clean", "drop bad quotes"),
     ("Forwards", "put–call parity"),
     ("Implied vol", "Let’s Be Rational"),
-    ("Fit", "SVI and SSVI"),
-    ("Check", "arbitrage, per strike"),
+    ("Fit", "SVI now, SSVI next"),
+    ("Check", "butterfly now"),
     ("Use", "density, charts"),
 )
-DONE = {"Implied vol"}
+DONE = {"Quotes", "Clean", "Forwards", "Implied vol"}
+STARTED = {"Fit", "Check"}
 
 
 def pipeline(edition: str) -> str:
-    """The seven steps of the library, with what is built marked in brass."""
+    """The seven steps of the library: built in solid brass, under way in outline."""
     c = PALETTES[edition]
     w, h = 1280, 300
     body = [_el("rect", width=w, height=h, fill=c["page"])]
@@ -355,7 +356,7 @@ def pipeline(edition: str) -> str:
     )
     body.append(
         text(
-            "Brass marks what is built and tested; the rest ships with version 0.1.",
+            "Solid brass is built and tested, an outline is under way, and the rest ships with version 0.1.",
             SANS,
             15,
             64,
@@ -383,6 +384,7 @@ def pipeline(edition: str) -> str:
         x = left + i * gap
         delay = 0.6 + 0.18 * i
         done = name in DONE
+        started = name in STARTED
         if done:
             body.append(_el("circle", cx=f"{x:.1f}", cy=y, r=9, fill=c["brass"], cls="ring"))
         body.append(
@@ -392,7 +394,7 @@ def pipeline(edition: str) -> str:
                 cy=y,
                 r=9,
                 fill=c["brass"] if done else c["page"],
-                stroke=c["brass"] if done else c["ink"],
+                stroke=c["brass"] if done or started else c["ink"],
                 stroke_width=2,
                 cls="fade",
                 delay=delay,
@@ -405,7 +407,7 @@ def pipeline(edition: str) -> str:
                 13,
                 x,
                 y - 24,
-                c["brass_text"] if done else c["muted"],
+                c["brass_text"] if done or started else c["muted"],
                 anchor="middle",
                 cls="fade",
                 delay=delay,
@@ -427,7 +429,13 @@ def pipeline(edition: str) -> str:
                 delay=delay + 0.1,
             )
         )
-    return _svg(w, h, "Seven steps from quotes to a surface; implied volatility is built", body)
+    return _svg(
+        w,
+        h,
+        "Seven steps from quotes to a surface. Quotes, cleaning, forwards and implied "
+        "volatility are built; the SVI fit and the butterfly check are under way",
+        body,
+    )
 
 
 def accuracy_data(n: int = 1200) -> tuple[np.ndarray, np.ndarray]:

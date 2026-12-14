@@ -23,11 +23,14 @@ References:
 from __future__ import annotations
 
 import math
-from typing import Literal
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
 
+import narwhals as nw
 import numpy as np
 from scipy.special import ndtr, ndtri
 
+from vollum._dates import DateLike, DatetimeArray, as_datetime, iso, year_fraction
 from vollum._normalized import (
     DBL_EPSILON,
     DBL_MAX,
@@ -46,10 +49,17 @@ from vollum._typing import (
     OptionKind,
     as_float_array,
     option_sign,
+    read_only,
 )
+
+if TYPE_CHECKING:
+    from vollum.chain import Backend, OptionChain
+    from vollum.forward import ForwardCurve
 
 __all__ = [
     "ImpliedVolError",
+    "ImpliedVols",
+    "implied_vol",
     "implied_vol_black76",
     "implied_vol_black_scholes",
     "normalized_implied_vol",
@@ -228,6 +238,194 @@ def normalized_implied_vol(
         ok = np.isfinite(otm) & np.isfinite(x_arr) & (otm >= 0.0) & (otm < np.exp(0.5 * x_otm))
         out[ok] = _solve_otm(otm[ok], x_otm[ok], max_iterations)
     return out
+
+
+# --------------------------------------------------------------------------------------
+# A whole chain
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class ImpliedVols:
+    r"""Implied volatilities for the quotes of a chain, with what produced them.
+
+    Made by :func:`implied_vol`. Every attribute is a one-dimensional array with one
+    entry per quote, except ``valuation``.
+
+    Attributes:
+        valuation: When the quotes were taken.
+        expiry: Expiry of each quote.
+        strike: Strikes.
+        kind: ``+1.0`` for a call, ``-1.0`` for a put.
+        forward: Forward to each quote's expiry, from the :class:`ForwardCurve`.
+        discount: Discount factor to each quote's expiry.
+        vol: Implied volatility of the mid price. NaN where the mid has none, for
+            example below intrinsic value.
+        bid_vol: Implied volatility of the bid; NaN where it has none.
+        ask_vol: Implied volatility of the ask; NaN where it has none.
+        row: Each quote's row in the data the chain was built from.
+    """
+
+    valuation: np.datetime64
+    expiry: DatetimeArray
+    strike: FloatArray
+    kind: FloatArray
+    forward: FloatArray
+    discount: FloatArray
+    vol: FloatArray
+    bid_vol: FloatArray
+    ask_vol: FloatArray
+    row: IntArray
+
+    def __post_init__(self) -> None:
+        for name in _VOL_FIELDS:
+            object.__setattr__(self, name, read_only(np.asarray(getattr(self, name))))
+
+    def __len__(self) -> int:
+        return int(self.strike.size)
+
+    @property
+    def time(self) -> FloatArray:
+        """Year fraction to each expiry, ACT/365 Fixed."""
+        return year_fraction(self.valuation, self.expiry)
+
+    @property
+    def log_moneyness(self) -> FloatArray:
+        r"""Log-moneyness :math:`k = \ln(K/F)`."""
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.asarray(np.log(self.strike / self.forward), dtype=np.float64)
+
+    @property
+    def total_variance(self) -> FloatArray:
+        r"""Total implied variance :math:`w = \sigma^2 T`."""
+        return self.vol * self.vol * self.time
+
+    @property
+    def expiries(self) -> DatetimeArray:
+        """The distinct expiries, earliest first."""
+        return np.unique(self.expiry)
+
+    def select(self, expiry: DateLike) -> ImpliedVols:
+        """The quotes for one expiry.
+
+        Raises:
+            ValueError: if no quote has that expiry.
+        """
+        when = as_datetime(expiry)
+        mask = self.expiry == when
+        if not np.any(mask):
+            shown = ", ".join(iso(e) for e in self.expiries) or "none"
+            raise ValueError(f"No quote expires on {iso(when)}. The expiries are {shown}.")
+        return ImpliedVols(
+            self.valuation,
+            *(getattr(self, name)[mask] for name in _VOL_FIELDS),
+        )
+
+    def to_frame(self, backend: Backend = "pandas") -> Any:  # noqa: ANN401 (the backend's frame)
+        """The vols as a pandas, Polars or PyArrow data frame.
+
+        It has a column for each attribute, plus ``log_moneyness`` and ``time``.
+        """
+        data: dict[str, Any] = {name: getattr(self, name) for name in _VOL_FIELDS}
+        data["expiry"] = self.expiry.astype("datetime64[us]")
+        data["kind"] = np.where(self.kind > 0.0, "call", "put")
+        data["time"] = self.time
+        data["log_moneyness"] = self.log_moneyness
+        return nw.from_dict(data, backend=backend).to_native()
+
+    def __repr__(self) -> str:
+        n = int(np.count_nonzero(np.isfinite(self.vol)))
+        e = self.expiries.size
+        return (
+            f"ImpliedVols({len(self):,} quotes, {n:,} with a vol, "
+            f"{e} {'expiry' if e == 1 else 'expiries'}, valuation {iso(self.valuation)})"
+        )
+
+
+_VOL_FIELDS = (
+    "expiry",
+    "strike",
+    "kind",
+    "forward",
+    "discount",
+    "vol",
+    "bid_vol",
+    "ask_vol",
+    "row",
+)
+
+type Quotes = Literal["otm", "all"]
+
+
+def implied_vol(chain: OptionChain, curve: ForwardCurve, *, quotes: Quotes = "otm") -> ImpliedVols:
+    r"""Black-76 implied volatilities for a chain's bids, asks and mids.
+
+    Each quote is inverted with :func:`implied_vol_black76` against the forward and
+    discount factor of its expiry, three times: at the bid, the ask and the mid.
+
+    Args:
+        chain: The quotes, preferably cleaned.
+        curve: Forwards and discount factors, usually from :func:`vollum.forwards`.
+        quotes: ``"otm"`` (the default) keeps the out-of-the-money side of the chain,
+            calls struck at or above the forward and puts below it, since those are
+            the liquid quotes and an in-the-money price adds intrinsic value and
+            little else. ``"all"`` keeps every quote.
+
+    Returns:
+        An :class:`ImpliedVols`, quotes in the chain's order. Quotes at an expiry the
+        curve has no forward for are kept, with NaN vols.
+
+    Examples:
+        >>> import numpy as np
+        >>> import vollum as vl
+        >>> strikes = np.array([4700.0, 4850.0, 5000.0])
+        >>> years = 91 / 365  # 2027-01-15 to 2027-04-16, ACT/365 Fixed
+        >>> prices = vl.black76_price(4850.0, strikes, years, 0.18, discount=0.99, kind="put")
+        >>> chain = vl.OptionChain.from_arrays(
+        ...     valuation="2027-01-15",
+        ...     expiry="2027-04-16",
+        ...     strike=strikes,
+        ...     kind="put",
+        ...     bid=prices - 0.5,
+        ...     ask=prices + 0.5,
+        ... )
+        >>> curve = vl.ForwardCurve(
+        ...     chain.valuation,
+        ...     chain.expiries,
+        ...     np.array([4850.0]),
+        ...     np.array([0.99]),
+        ...     np.array([3]),
+        ... )
+        >>> vols = vl.implied_vol(chain, curve)
+        >>> vols.strike, np.round(vols.vol, 12)
+        (array([4700.]), array([0.18]))
+    """
+    if quotes not in ("otm", "all"):
+        raise ValueError(f"quotes must be 'otm' or 'all', not {quotes!r}.")
+    forward, discount = curve.at(chain.expiry)
+    keep = np.ones(len(chain), dtype=bool)
+    if quotes == "otm":
+        with np.errstate(invalid="ignore"):
+            keep = np.where(chain.kind > 0.0, chain.strike >= forward, chain.strike < forward)
+        keep |= np.isnan(forward)
+    k, t, kind = chain.strike[keep], chain.time[keep], chain.kind[keep]
+    f, d = forward[keep], discount[keep]
+
+    def invert(price: FloatArray) -> FloatArray:
+        return implied_vol_black76(price, f, k, t, discount=d, kind=kind)
+
+    return ImpliedVols(
+        valuation=chain.valuation,
+        expiry=chain.expiry[keep],
+        strike=k,
+        kind=kind,
+        forward=f,
+        discount=d,
+        vol=invert(chain.mid[keep]),
+        bid_vol=invert(chain.bid[keep]),
+        ask_vol=invert(chain.ask[keep]),
+        row=chain.row[keep],
+    )
 
 
 # --------------------------------------------------------------------------------------
