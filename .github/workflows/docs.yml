@@ -2,9 +2,10 @@ name: Docs
 
 # Builds the documentation on every pull request, with warnings as errors and
 # every notebook and code cell run, and keeps the built site as an artifact to
-# download and preview. On main it also deploys the site to GitHub Pages, once
-# Pages is turned on with GitHub Actions as its source; until then the deploy
-# step is skipped with a note.
+# download and preview. On main, after a push or a manual run (Actions, then
+# Docs, then Run workflow), it also deploys the site to GitHub Pages, once Pages
+# is turned on with GitHub Actions as its source; until then the deploy step is
+# skipped with a note.
 
 on:
   push:
@@ -40,14 +41,14 @@ jobs:
           path: docs/_build/html/
           retention-days: 14
       - name: Package the site for Pages
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docs/_build/html/
 
   pages:
     name: Check that Pages is on
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: read

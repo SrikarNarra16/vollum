@@ -19,7 +19,9 @@ stop before the upload, so a release starts from a build that has already passed
    a click, which is a good guard against a release published by mistake.
 3. **GitHub Pages.** Under *Settings*, then *Pages*, set the source to *GitHub
    Actions*. The next push to `main` deploys the docs to
-   <https://srikarnarra16.github.io/vollum/>, the address on the PyPI page.
+   <https://srikarnarra16.github.io/vollum/>, the address on the PyPI page. To
+   deploy without a push, open *Actions*, then *Docs*, then *Run workflow* on
+   `main`.
 4. **A DOI, if wanted.** Turn the repository on at [Zenodo](https://zenodo.org)
    before publishing the release; Zenodo archives each release from then on and
    gives it a DOI to add to `CITATION.cff` and the README.
