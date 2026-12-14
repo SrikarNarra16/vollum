@@ -3,8 +3,14 @@
 Needs Matplotlib, from the optional extra: ``pip install "vollum[plot]"``. Importing
 this module is the only thing in Vollum that imports Matplotlib.
 
-Version 0.1 will add ``smile``, ``heatmap`` and ``density`` here. For now it ships the
-house style, so that any chart can follow the design language:
+Three charts come ready made, each drawn on a Matplotlib ``Axes`` and returned:
+
+- :func:`smile`: a fitted smile against strike, with the quotes it was fitted to.
+- :func:`total_variance`: total variance by expiry, with any calendar arbitrage in red.
+- :func:`density`: the risk-neutral density, with any negative stretch in red.
+
+Each works out a title that states what the chart shows. The house style is here too,
+so that any other chart can follow the design language:
 
     >>> import matplotlib.pyplot as plt
     >>> import vollum.plot
@@ -14,6 +20,7 @@ house style, so that any chart can follow the design language:
     >>> plt.close(fig)
 """
 
+from vollum.plot._charts import density, smile, total_variance
 from vollum.plot._style import STYLE_PATH, palette, register_colormaps, style
 from vollum.plot._tokens import DARK, LIGHT, SURFACE_RAMP, VIOLATION_RAMP
 
@@ -23,7 +30,10 @@ __all__ = [
     "STYLE_PATH",
     "SURFACE_RAMP",
     "VIOLATION_RAMP",
+    "density",
     "palette",
     "register_colormaps",
+    "smile",
     "style",
+    "total_variance",
 ]
