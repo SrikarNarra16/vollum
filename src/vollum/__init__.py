@@ -50,7 +50,7 @@ from vollum.iv import (
     normalized_implied_vol,
 )
 from vollum.ssvi import SSVI, HestonLikePhi, PowerLawPhi, SSVISurface, fit_ssvi
-from vollum.svi import NaturalSVI, RawSVI, SVISmile, fit_svi
+from vollum.svi import JumpWingsSVI, NaturalSVI, RawSVI, SVISmile, fit_svi
 
 __version__ = "0.1.0"
 
@@ -66,6 +66,7 @@ __all__ = [
     "HestonLikePhi",
     "ImpliedVolError",
     "ImpliedVols",
+    "JumpWingsSVI",
     "NaturalSVI",
     "OptionChain",
     "ParityReport",

@@ -60,7 +60,7 @@ from vollum.density import Density, default_strikes, density_from_smile
 if TYPE_CHECKING:
     from vollum.iv import ImpliedVols
 
-__all__ = ["NaturalSVI", "RawSVI", "SVISmile", "fit_svi"]
+__all__ = ["JumpWingsSVI", "NaturalSVI", "RawSVI", "SVISmile", "fit_svi"]
 
 _SLOPE_LIMIT = MAX_WING_SLOPE * (1.0 - 1e-6)
 """Steepest wing a fit may return: just inside Lee's bound, so it passes the check."""
@@ -288,6 +288,110 @@ class RawSVI:
     def from_dict(cls, params: dict[str, float]) -> RawSVI:
         """Rebuild a smile from :meth:`to_dict` output."""
         return cls(**{name: params[name] for name in ("a", "b", "rho", "m", "sigma")})
+
+
+@dataclass(frozen=True, slots=True)
+class JumpWingsSVI:
+    r"""Gatheral and Jacquier's jump-wings SVI smile parameterization.
+
+    Describes a smile at expiry :math:`t` in trader-readable terms derived from total
+    implied variance :math:`w(k)` via equation (3.5) and Lemma 3.2 of Gatheral and
+    Jacquier (2014).
+
+    Attributes:
+        v: At-the-money implied variance per year, :math:`w(0) / t` (year\ :sup:`-1`).
+        psi: At-the-money skew scaled by volatility, :math:`w'(0) / (2\sqrt{w(0)})`.
+        p: Left (put) wing slope scaled by :math:`\sqrt{w(0)}`.
+        c: Right (call) wing slope scaled by :math:`\sqrt{w(0)}`.
+        v_min: Minimum implied variance per year along the smile (year\ :sup:`-1`).
+        time: Time to expiry :math:`t` in years.
+    """
+
+    v: float
+    psi: float
+    p: float
+    c: float
+    v_min: float
+    time: float
+
+    def __post_init__(self) -> None:
+        for name in ("v", "psi", "p", "c", "v_min", "time"):
+            value = float(getattr(self, name))
+            if not math.isfinite(value):
+                raise ValueError(f"Jump-wings SVI parameter {name} must be finite, not {value}.")
+            object.__setattr__(self, name, value)
+        if self.time <= 0.0:
+            raise ValueError(f"Jump-wings SVI time must be positive; got {self.time}.")
+        if self.v <= 0.0:
+            raise ValueError(f"Jump-wings SVI v must be positive; got {self.v}.")
+        if self.p < 0.0 or self.c < 0.0:
+            raise ValueError(
+                f"Jump-wings SVI wing slopes p and c must not be negative; got {self.p}, {self.c}."
+            )
+
+    @classmethod
+    def from_raw(cls, raw: RawSVI, time: float) -> JumpWingsSVI:
+        """Convert :class:`RawSVI` to jump-wings parameters using equation (3.5)."""
+        t = float(time)
+        if not math.isfinite(t) or t <= 0.0:
+            raise ValueError(f"time must be positive and finite; got {t}.")
+        w0 = float(raw.total_variance(0.0))
+        if not w0 > 0.0:
+            raise ValueError(f"At-the-money total variance must be positive; got {w0}.")
+        root_w0 = math.sqrt(w0)
+        dw0 = float(raw.derivatives(0.0)[1])
+        left_slope, right_slope = raw.wing_slopes
+        return cls(
+            v=w0 / t,
+            psi=dw0 / (2.0 * root_w0),
+            p=left_slope / root_w0,
+            c=right_slope / root_w0,
+            v_min=raw.min_total_variance / t,
+            time=t,
+        )
+
+    def to_raw(self) -> RawSVI:
+        """Convert to :class:`RawSVI` using Gatheral and Jacquier's Lemma 3.2."""
+        if self.p <= 0.0 or self.c <= 0.0:
+            raise ValueError(
+                "Cannot invert jump-wings SVI to raw SVI unless both p and c are positive "
+                f"(|rho| < 1 requires both wings positive); got p={self.p}, c={self.c}."
+            )
+        w0 = self.v * self.time
+        w_min = self.v_min * self.time
+        if w_min > w0:
+            raise ValueError(
+                f"Minimum variance v_min ({self.v_min}) cannot exceed ATM variance v ({self.v})."
+            )
+        root_w0 = math.sqrt(w0)
+        p_plus_c = self.p + self.c
+        b = 0.5 * root_w0 * p_plus_c
+        rho = (self.c - self.p) / p_plus_c
+        delta = 4.0 * self.psi / p_plus_c
+        beta = rho - delta
+        if not -1.0 < beta < 1.0:
+            raise ValueError(
+                f"ATM skew psi={self.psi} implies |beta| >= 1 ({beta}), which has no raw SVI."
+            )
+        if delta == 0.0:
+            raise ValueError(
+                "Jump-wings SVI curvature is underdetermined when ATM skew psi is zero "
+                "(the smile minimum lies at log-moneyness 0)."
+            )
+        denom = (delta * delta) / (
+            1.0 - rho * beta + math.sqrt((1.0 - rho * rho) * (1.0 - beta * beta))
+        )
+        diff = w0 - w_min
+        if diff <= 0.0:
+            raise ValueError(
+                "Jump-wings SVI requires v > v_min when psi != 0; "
+                f"got v={self.v}, v_min={self.v_min}."
+            )
+        radius = diff / (b * denom)
+        m = beta * radius
+        sigma = radius * math.sqrt(1.0 - beta * beta)
+        a = w_min - b * sigma * math.sqrt(1.0 - rho * rho)
+        return RawSVI(a=a, b=b, rho=rho, m=m, sigma=sigma)
 
 
 @dataclass(frozen=True, slots=True)

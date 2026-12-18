@@ -84,6 +84,28 @@ import vollum.plot
 show(lambda dark: vollum.plot.smile(smile, vols, dark=dark))
 ```
 
+## The jump-wings parameterization
+
+Traders rarely quote raw SVI constants directly; they monitor at-the-money volatility,
+skew and wing slopes. Gatheral and Jacquier (2014, equation 3.5) express the same smile
+at expiry {math}`t` in five directly observable quantities derived from {math}`w(k)`:
+
+| Parameter | What it measures |
+| --- | --- |
+| {math}`v` | annualized ATM variance {math}`w(0) / t` |
+| {math}`\psi` | ATM skew {math}`w'(0) / (2\sqrt{w(0)})` |
+| {math}`p` | dimensionless left wing slope {math}`b(1 - \rho) / \sqrt{w(0)}` |
+| {math}`c` | dimensionless right wing slope {math}`b(1 + \rho) / \sqrt{w(0)}` |
+| {math}`v_{\min}` | minimum annualized variance on the smile {math}`\min_k w(k) / t` |
+
+{class}`~vollum.JumpWingsSVI` converts between these observables and {class}`~vollum.RawSVI`
+via Lemma 3.2 (provided {math}`\psi \neq 0` so the curvature is uniquely determined):
+
+```{code-cell} ipython3
+jw = vl.JumpWingsSVI.from_raw(smile.params, smile.time)
+jw
+```
+
 ## The natural parameterization
 
 Gatheral and Jacquier (2014, lemma 3.1) rewrite the same hyperbola in five parameters
@@ -168,6 +190,9 @@ that a longer option is worth less than a shorter one. That is calendar arbitrag
 - {func}`~vollum.fit_svi` fits one expiry and returns an {class}`~vollum.SVISmile`.
 - {class}`~vollum.RawSVI` is the parameterization on its own: total variance,
   derivatives, {math}`g`, and the butterfly check.
+- {class}`~vollum.JumpWingsSVI` converts between raw SVI and annualized ATM variance
+  {math}`v`, ATM skew {math}`\psi`, scaled wing slopes {math}`(p, c)` and minimum
+  variance {math}`v_{\min}` (Gatheral and Jacquier, 2014, equation 3.5 and Lemma 3.2).
 - {class}`~vollum.NaturalSVI` converts losslessly to and from {class}`~vollum.RawSVI`
   via Lemma 3.1 of Gatheral and Jacquier (2014). SSVI is the special case where
   {math}`\Delta = \mu = 0`, {math}`\omega = \theta` and {math}`\zeta = \varphi(\theta)`.

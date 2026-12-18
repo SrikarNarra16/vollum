@@ -8,7 +8,7 @@ import math
 import mpmath as mp
 import numpy as np
 import pytest
-from hypothesis import given, settings
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 import vollum as vl
@@ -209,6 +209,55 @@ def test_fit_svi_refuses_an_expired_smile() -> None:
         vl.fit_svi(late)
 
 
+# --- Jump-wings SVI ---------------------------------------------------------------------
+
+
+def test_jump_wings_matches_independent_smile_formulas() -> None:
+    t = 0.75
+    jw = vl.JumpWingsSVI.from_raw(TRUE, t)
+    w0_arr, dw0_arr, _ = TRUE.derivatives(0.0)
+    w0 = float(w0_arr)
+    dw0 = float(dw0_arr)
+    root_w0 = math.sqrt(w0)
+    left, right = TRUE.wing_slopes
+
+    assert jw.v == pytest.approx(float(TRUE.total_variance(0.0)) / t, rel=1e-14, abs=0.0)
+    assert jw.psi == pytest.approx(dw0 / (2.0 * root_w0), rel=1e-14, abs=0.0)
+    assert jw.p == pytest.approx(left / root_w0, rel=1e-14, abs=0.0)
+    assert jw.c == pytest.approx(right / root_w0, rel=1e-14, abs=0.0)
+    assert jw.v_min == pytest.approx(TRUE.min_total_variance / t, rel=1e-14, abs=0.0)
+    assert jw.time == t
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        vl.RawSVI(a=0.02, b=0.15, rho=-0.5, m=0.0, sigma=0.15),  # m == 0
+        vl.RawSVI(a=0.02, b=0.2, rho=0.999, m=0.04, sigma=0.12),  # rho near +1
+        vl.RawSVI(a=0.02, b=0.2, rho=-0.999, m=-0.04, sigma=0.12),  # rho near -1
+    ],
+)
+def test_jump_wings_edge_cases_round_trip(raw: vl.RawSVI) -> None:
+    rebuilt = vl.JumpWingsSVI.from_raw(raw, 0.5).to_raw()
+    # Recovering sigma divides (v - v_min) near the smile minimum and scales sqrt(1 - rho^2),
+    # which loses a few digits relative to raw inputs near m = 0 or |rho| -> 1.
+    for name in ("a", "b", "rho", "m", "sigma"):
+        assert getattr(rebuilt, name) == pytest.approx(getattr(raw, name), rel=1e-11, abs=1e-14)
+
+
+def test_jump_wings_invalid_parameters_raise_value_error() -> None:
+    with pytest.raises(ValueError, match="time must be positive"):
+        vl.JumpWingsSVI(v=0.04, psi=-0.1, p=0.2, c=0.1, v_min=0.03, time=0.0)
+    with pytest.raises(ValueError, match="p and c must not be negative"):
+        vl.JumpWingsSVI(v=0.04, psi=-0.1, p=-0.1, c=0.1, v_min=0.03, time=1.0)
+    with pytest.raises(ValueError, match="both p and c are positive"):
+        vl.JumpWingsSVI(v=0.04, psi=-0.1, p=0.0, c=0.1, v_min=0.03, time=1.0).to_raw()
+    with pytest.raises(ValueError, match="no raw SVI"):
+        vl.JumpWingsSVI(v=0.04, psi=2.0, p=0.2, c=0.2, v_min=0.03, time=1.0).to_raw()
+    with pytest.raises(ValueError, match="underdetermined"):
+        vl.JumpWingsSVI(v=0.04, psi=0.0, p=0.2, c=0.2, v_min=0.04, time=1.0).to_raw()
+
+
 # --- Natural SVI ------------------------------------------------------------------------
 
 
@@ -243,6 +292,38 @@ def test_natural_svi_matches_raw_and_high_precision() -> None:
     for k_val, w_val in zip(K, got, strict=True):
         want = float(_mp_natural_w(nat, mp.mpf(float(k_val))))
         assert w_val == pytest.approx(want, rel=1e-14, abs=0.0)
+
+
+@settings(max_examples=100)
+@given(
+    b=st.floats(0.02, 0.6),
+    rho=st.floats(-0.9, 0.9),
+    m=st.floats(-0.3, 0.2),
+    sigma=st.floats(0.03, 0.5),
+    min_variance=st.floats(0.003, 0.1),
+)
+def test_raw_to_jump_wings_and_back_preserves_parameters(
+    b: float, rho: float, m: float, sigma: float, min_variance: float
+) -> None:
+    b = min(b, 1.99 / (1.0 + abs(rho)))
+    a = min_variance - b * sigma * math.sqrt(1.0 - rho * rho)
+    raw = vl.RawSVI(a=a, b=b, rho=rho, m=m, sigma=sigma)
+    jw = vl.JumpWingsSVI.from_raw(raw, 0.5)
+    # Exclude smiles whose minimum lies practically at ATM (near-zero skew |psi| <= 1e-4 or
+    # v - v_min <= 1e-3 * v): Lemma 3.2 becomes underdetermined at psi = 0 and subtracting v_min
+    # from v in float64 loses several digits near the minimum, leaving ~1e-11 round-trip accuracy.
+    assume(abs(jw.psi) > 1e-4 and jw.v - jw.v_min > 1e-3 * jw.v)
+    round_trip = jw.to_raw()
+    for name in ("a", "b", "rho", "m", "sigma"):
+        assert getattr(round_trip, name) == pytest.approx(getattr(raw, name), rel=1e-11, abs=1e-13)
+
+
+def test_jump_wings_round_trips_ssvi_smile() -> None:
+    ssvi = vl.SSVI(rho=-0.65, phi=vl.PowerLawPhi(eta=1.0, gamma=0.4))
+    raw = ssvi.smile(0.04)
+    round_trip = vl.JumpWingsSVI.from_raw(raw, 0.5).to_raw()
+    for name in ("a", "b", "rho", "m", "sigma"):
+        assert getattr(round_trip, name) == pytest.approx(getattr(raw, name), rel=1e-12, abs=1e-14)
 
 
 @settings(max_examples=100)
