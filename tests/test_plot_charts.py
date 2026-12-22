@@ -212,3 +212,84 @@ def test_density_marks_negative_density() -> None:
     fills = [to_hex(c.get_facecolor()[0], keep_alpha=False) for c in ax.collections]
     assert _hex("signal") in fills
     _renders(ax)
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_heatmap_matches_surface_vol_and_style(surface: vl.SSVISurface, *, dark: bool) -> None:
+    k = np.linspace(-0.35, 0.25, 9)
+    expiries = surface.expiry[:4]
+    ax = vp.heatmap(surface, moneyness=k, expiries=expiries, dark=dark)
+
+    mesh = ax.collections[0]
+    assert mesh.get_cmap().name == "vollum_surface"
+    # Evaluate SSVISurface.vol on the same grid for exact parity.
+    f = surface.at(expiries)[0]
+    want_vol = np.array([surface.vol(f[i] * np.exp(k), expiries[i]) for i in range(expiries.size)])
+    np.testing.assert_allclose(mesh.get_array(), want_vol, rtol=1e-14)
+
+    assert ax.get_legend() is None
+    assert to_hex(ax.figure.get_facecolor()) == _hex("paper", dark=dark)
+    cbar_ax = ax.figure.axes[-1]
+    ax.figure.canvas.draw()
+    labels = [tick.get_text() for tick in cbar_ax.get_yticklabels() if tick.get_text()]
+    assert labels
+    assert all(lbl.endswith("%") for lbl in labels)
+    assert _title(ax).startswith("Implied volatility ranges from")
+    _renders(ax)
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_surface3d_matches_surface_vol_and_style(surface: vl.SSVISurface, *, dark: bool) -> None:
+    k = np.linspace(-0.35, 0.25, 7)
+    expiries = surface.expiry[:4]
+    ax = vp.surface3d(surface, moneyness=k, expiries=expiries, dark=dark)
+
+    surf = ax.collections[0]
+    assert surf.get_cmap().name == "vollum_surface"
+    f = surface.at(expiries)[0]
+    want_vol = np.array([surface.vol(f[i] * np.exp(k), expiries[i]) for i in range(expiries.size)])
+    face_means = (
+        0.25
+        * (want_vol[:-1, :-1] + want_vol[:-1, 1:] + want_vol[1:, :-1] + want_vol[1:, 1:]).ravel()
+    )
+    np.testing.assert_allclose(surf.get_array(), face_means, rtol=1e-13)
+
+    assert ax.get_legend() is None
+    assert to_hex(ax.figure.get_facecolor()) == _hex("paper", dark=dark)
+    assert to_hex(ax.xaxis.pane.get_facecolor()[:3]) == _hex("paper", dark=dark)
+    assert to_hex(ax.title.get_color()) == _hex("ink", dark=dark)
+    _renders(ax)
+
+
+def test_heatmap_and_surface3d_titles_axes_and_validation(surface: vl.SSVISurface) -> None:
+    raised_theta = surface.theta * 1.4
+    higher = vl.SSVISurface(
+        valuation=surface.valuation,
+        expiry=surface.expiry,
+        forward=surface.forward,
+        discount=surface.discount,
+        theta=raised_theta,
+        params=surface.params,
+    )
+    ax1 = vp.heatmap(surface)
+    ax2 = vp.heatmap(higher)
+    assert _title(ax1) != _title(ax2)
+
+    _fig_hm, given_hm = plt.subplots()
+    assert vp.heatmap(surface, ax=given_hm, title="Custom map") is given_hm
+    assert _title(given_hm) == "Custom map"
+
+    _fig_3d, given_3d = plt.subplots(subplot_kw={"projection": "3d"})
+    assert vp.surface3d(surface, ax=given_3d, title="Custom 3D") is given_3d
+    assert _title(given_3d) == "Custom 3D"
+
+    with pytest.raises(ValueError, match="moneyness must be a non-empty"):
+        vp.heatmap(surface, moneyness=[])
+    with pytest.raises(ValueError, match="expiries must not be empty"):
+        vp.surface3d(surface, expiries=[])
+    with pytest.raises(ValueError, match="after the valuation time"):
+        vp.heatmap(surface, expiries=[surface.valuation])
+    with pytest.raises(ValueError, match="after the valuation time"):
+        vp.surface3d(surface, expiries=[0.0, 0.25])
+    with pytest.raises(ValueError, match="3D axes"):
+        vp.surface3d(surface, ax=given_hm)  # type: ignore[arg-type]

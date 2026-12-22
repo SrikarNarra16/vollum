@@ -6,7 +6,7 @@ returns the Matplotlib `Axes` it drew on, so you can add to it.
 
 ```{eval-rst}
 .. automodule:: vollum.plot
-   :members: smile, total_variance, density, style, palette, register_colormaps
+   :members: smile, total_variance, density, heatmap, surface3d, style, palette, register_colormaps
    :member-order: bysource
 ```
 
