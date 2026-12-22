@@ -25,6 +25,9 @@ References:
     Merton, R. C. (1973). Theory of rational option pricing. *Bell Journal of Economics
     and Management Science*, 4(1), 141–183. https://doi.org/10.2307/3003143
 
+    Haug, E. G. (2007). *The Complete Guide to Option Pricing Formulas* (2nd ed.).
+    McGraw-Hill.
+
     Jäckel, P. (2015). Let's be rational. *Wilmott*, 2015(75), 40–53.
     https://doi.org/10.1002/wilm.10395
 """
@@ -52,9 +55,19 @@ __all__ = [
 class Greeks:
     r"""Sensitivities of an option's value, one array per Greek.
 
-    Units are per unit of the underlying and per unit of volatility (so a vega of
-    ``0.38`` means ``0.0038`` per volatility point), per year for theta, and per unit
-    of rate for rho.
+    Units are per unit of the underlying (delta), per unit of underlying squared
+    (gamma), per unit of volatility (vega, vanna, volga; so a vega of ``0.38`` means
+    ``0.0038`` per volatility point), per year (theta), per unit of rate (rho), per
+    unit of underlying squared for ``speed`` (:math:`\partial\Gamma/\partial S`, or
+    :math:`\partial\Gamma/\partial F` for Black-76), per unit of volatility for
+    ``zomma`` (:math:`\partial\Gamma/\partial\sigma`) and ``ultima``
+    (:math:`\partial\text{volga}/\partial\sigma`), and per year for ``color``
+    (:math:`-\partial\Gamma/\partial T`, gamma lost per year, matching the sign
+    convention of :attr:`theta`; note Haug (2007, chapter 2) defines color with the
+    opposite sign :math:`+\partial\Gamma/\partial T`).
+
+    References:
+        Black (1976) and Haug (2007, chapter 2) for the closed-form Greeks.
 
     Attributes:
         delta: First derivative in the underlying (forward for Black-76, spot for
@@ -65,6 +78,10 @@ class Greeks:
         rho: First derivative in the interest rate.
         vanna: Cross derivative in the underlying and volatility.
         volga: Second derivative in volatility, also called vomma.
+        speed: Third derivative in the underlying, :math:`\partial\Gamma/\partial S`.
+        zomma: Cross derivative of gamma in volatility, :math:`\partial\Gamma/\partial\sigma`.
+        color: Gamma lost per year as expiry approaches, :math:`-\partial\Gamma/\partial T`.
+        ultima: Third derivative in volatility, :math:`\partial\text{volga}/\partial\sigma`.
     """
 
     delta: FloatArray
@@ -74,6 +91,10 @@ class Greeks:
     rho: FloatArray
     vanna: FloatArray
     volga: FloatArray
+    speed: FloatArray
+    zomma: FloatArray
+    color: FloatArray
+    ultima: FloatArray
 
     def to_dict(self) -> dict[str, FloatArray]:
         """Return the Greeks as a plain dictionary of arrays."""
@@ -186,13 +207,15 @@ def black76_greeks(
 ) -> Greeks:
     r"""Black-76 Greeks, with the forward as the underlying.
 
-    Delta and gamma are in the forward. Theta holds the forward and the continuously
+    Delta and gamma are in the forward. Theta (:math:`-\partial V/\partial T`) and
+    color (:math:`-\partial\Gamma/\partial T`) hold the forward and the continuously
     compounded rate :math:`r = -\ln(D)/T` fixed. Rho holds the forward fixed, so it is
-    :math:`-TV`.
+    :math:`-TV`. Formulas follow Black (1976) and Haug (2007, chapter 2) with
+    :math:`S = F` and :math:`q = r`.
 
     At zero expiry or zero volatility the Greeks take their limits; gamma, vega,
-    vanna and volga are NaN there for an option exactly at the money, where those
-    limits do not exist.
+    vanna, volga, speed, zomma, color and ultima are NaN there for an option exactly at
+    the money, where those limits do not exist.
 
     Returns:
         A :class:`Greeks` of arrays of the broadcast shape.
@@ -209,23 +232,28 @@ def black76_greeks(
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         rate = np.where(t > 0.0, -np.log(d) / t, 0.0)
         sqrt_t = np.sqrt(t)
-        d1, d2, pdf = _d1_d2_pdf(f, k, v * sqrt_t)
+        total_vol = v * sqrt_t
+        d1, d2, pdf = _d1_d2_pdf(f, k, total_vol)
         n1 = ndtr(theta * d1)
 
         delta = theta * d * n1
-        gamma = d * pdf / (f * v * sqrt_t)
+        gamma = d * pdf / (f * total_vol)
         vega = d * f * pdf * sqrt_t
         vanna = -d * pdf * d2 / v
         volga = vega * d1 * d2 / v
         theta_ = -d * f * pdf * v / (2.0 * sqrt_t) + rate * price
         rho = -t * price
+        speed = -gamma / f * (1.0 + d1 / total_vol)
+        zomma = gamma * (d1 * d2 - 1.0) / v
+        color = d * pdf / (2.0 * f * t * total_vol) * (2.0 * rate * t + 1.0 - d1 * d2)
+        ultima = -(vega / (v * v)) * (d1 * d2 * (1.0 - d1 * d2) + d1 * d1 + d2 * d2)
     return _with_limits(
-        Greeks(delta, gamma, vega, theta_, rho, vanna, volga),
+        Greeks(delta, gamma, vega, theta_, rho, vanna, volga, speed, zomma, color, ultima),
         price=price,
         moneyness_sign=np.sign(f - k),
         theta=theta,
         scale=d,
-        degenerate=v * np.sqrt(t) == 0.0,
+        degenerate=total_vol == 0.0,
         rate_theta=rate * price,
     )
 
@@ -242,8 +270,10 @@ def black_scholes_greeks(
 ) -> Greeks:
     r"""Black–Scholes–Merton Greeks, with spot as the underlying.
 
-    Theta is :math:`-\partial V/\partial T` with spot, rate and dividend yield held
-    fixed, per year. Rho is the derivative in the rate with spot fixed.
+    Theta (:math:`-\partial V/\partial T`) and color (:math:`-\partial\Gamma/\partial T`,
+    opposite to the :math:`+\partial\Gamma/\partial T` sign in Haug, 2007) hold spot,
+    rate and dividend yield fixed, per year. Rho is the derivative in the rate with
+    spot fixed.
 
     Returns:
         A :class:`Greeks` of arrays of the broadcast shape.
@@ -269,12 +299,13 @@ def black_scholes_greeks(
     price = black76_price(forward, k, t, v, discount=disc, kind=theta)
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         sqrt_t = np.sqrt(t)
-        d1, d2, pdf = _d1_d2_pdf(forward, k, v * sqrt_t)
+        total_vol = v * sqrt_t
+        d1, d2, pdf = _d1_d2_pdf(forward, k, total_vol)
         n1 = ndtr(theta * d1)
         n2 = ndtr(theta * d2)
 
         delta = theta * growth * n1
-        gamma = growth * pdf / (s0 * v * sqrt_t)
+        gamma = growth * pdf / (s0 * total_vol)
         vega = s0 * growth * pdf * sqrt_t
         vanna = -growth * pdf * d2 / v
         volga = vega * d1 * d2 / v
@@ -284,14 +315,23 @@ def black_scholes_greeks(
             + theta * q * s0 * growth * n1
         )
         rho = theta * k * t * disc * n2
+        speed = -gamma / s0 * (1.0 + d1 / total_vol)
+        zomma = gamma * (d1 * d2 - 1.0) / v
+        color = (
+            growth
+            * pdf
+            / (2.0 * s0 * t * total_vol)
+            * (2.0 * q * t + 1.0 + d1 * (2.0 * (r - q) * t - d2 * total_vol) / total_vol)
+        )
+        ultima = -(vega / (v * v)) * (d1 * d2 * (1.0 - d1 * d2) + d1 * d1 + d2 * d2)
     rate_theta = -theta * r * k * disc * n2 + theta * q * s0 * growth * n1
     return _with_limits(
-        Greeks(delta, gamma, vega, theta_, rho, vanna, volga),
+        Greeks(delta, gamma, vega, theta_, rho, vanna, volga, speed, zomma, color, ultima),
         price=price,
         moneyness_sign=np.sign(forward - k),
         theta=theta,
         scale=growth,
-        degenerate=v * np.sqrt(t) == 0.0,
+        degenerate=total_vol == 0.0,
         rate_theta=rate_theta,
         rho_limit=theta * k * t * disc * (theta * np.sign(forward - k) > 0.0),
     )
@@ -331,6 +371,10 @@ def _with_limits(
         "vega": zero_or_nan,
         "vanna": zero_or_nan,
         "volga": zero_or_nan,
+        "speed": zero_or_nan,
+        "zomma": zero_or_nan,
+        "color": zero_or_nan,
+        "ultima": zero_or_nan,
         "theta": np.where(atm, np.nan, rate_theta),
         "rho": rho_limit if rho_limit is not None else g.rho,
     }

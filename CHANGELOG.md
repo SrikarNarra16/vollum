@@ -6,13 +6,41 @@ Every change a user could notice is listed here. The format follows
 
 ## Unreleased
 
+## 0.2.0
+
+Two more ways to write an SVI smile, a put–call parity check for raw chains,
+third-order Greeks, and Polars in every guide. Every change in this release
+came from Vollum's first outside contributor, Shashank Singh
+([@ShashankS1011](https://github.com/ShashankS1011)). Nothing from 0.1 was
+removed or renamed.
+
 ### Added
 
-- `JumpWingsSVI` parameterization and conversions to and from `RawSVI`.
-- `NaturalSVI` parameterization and exact conversions to and from `RawSVI`.
-- `check_parity` and `ParityReport` to report call–put pairs whose bid–ask parity band excludes `D(F - K)`.
-- Polars versions of the how-to examples.
-- A quickstart that uses Polars only.
+- Third-order Greeks for both models: `speed`, `zomma`, `color` and `ultima`,
+  as new fields of `Greeks`, checked against 50-digit references. `color` is
+  gamma lost per year, the same sign convention as `theta`
+  ([#38](https://github.com/SrikarNarra16/vollum/pull/38)).
+- `NaturalSVI`, Gatheral and Jacquier's natural SVI parameterization, with exact
+  conversions to and from `RawSVI` by their Lemma 3.1. SSVI's smiles are now
+  built through it ([#35](https://github.com/SrikarNarra16/vollum/pull/35)).
+- `JumpWingsSVI`, the jump-wings parameterization: at-the-money variance, skew,
+  the two wing slopes and the minimum variance, with conversions to and from
+  `RawSVI` by Lemma 3.2 ([#36](https://github.com/SrikarNarra16/vollum/pull/36)).
+- `check_parity()` and `ParityReport`, which list every call–put pair whose
+  bid–ask parity band leaves out `D(F - K)`, with the signed gap and the rows
+  the quotes came from ([#37](https://github.com/SrikarNarra16/vollum/pull/37)).
+- Polars versions of every how-to example
+  ([#39](https://github.com/SrikarNarra16/vollum/pull/39)), and a quickstart
+  that uses Polars only, with a test that it never imports pandas
+  ([#33](https://github.com/SrikarNarra16/vollum/pull/33)).
+- A property test that every arbitrage-free density integrates to one and has
+  the forward as its mean ([#34](https://github.com/SrikarNarra16/vollum/pull/34)).
+
+### Changed
+
+- `Greeks` has four more fields, so code that builds a `Greeks` from seven
+  positional arrays must pass all eleven. Reading Greeks from
+  `black76_greeks()` and `black_scholes_greeks()` is unchanged.
 
 ## 0.1.0
 

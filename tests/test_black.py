@@ -221,7 +221,10 @@ def test_black_scholes_greeks_match_finite_differences(c: Case) -> None:
     def price(s: float = c.s, vol: float = c.vol, t: float = c.t, r: float = c.r) -> float:
         return float(vl.black_scholes_price(s, k, t, vol, rate=r, dividend_yield=c.q, kind=c.kind))
 
-    g = vl.black_scholes_greeks(c.s, k, c.t, c.vol, rate=c.r, dividend_yield=c.q, kind=c.kind)
+    def greeks(s: float = c.s, vol: float = c.vol, t: float = c.t) -> vl.Greeks:
+        return vl.black_scholes_greeks(s, k, t, vol, rate=c.r, dividend_yield=c.q, kind=c.kind)
+
+    g = greeks()
     hs = 1e-3 * c.s * c.vol * math.sqrt(c.t)
     hv, ht, hr = 1e-3 * c.vol, 1e-3 * c.t, 1e-3 * c.vol / math.sqrt(c.t)
     big = max(c.s, k)
@@ -235,6 +238,12 @@ def test_black_scholes_greeks_match_finite_differences(c: Case) -> None:
     vanna = _first(lambda s: _first(lambda v: price(s=s, vol=v), c.vol, hv), c.s, hs)
     _check(g.vanna, vanna, big / (hs * hv), 2)
 
+    # First differences of analytic lower-order Greeks use the same step rule (order 1).
+    _check(g.speed, _first(lambda s: float(greeks(s=s).gamma), c.s, hs), big / hs**3, 1)
+    _check(g.zomma, _first(lambda v: float(greeks(vol=v).gamma), c.vol, hv), big / (hs**2 * hv), 1)
+    _check(g.color, -_first(lambda t: float(greeks(t=t).gamma), c.t, ht), big / (hs**2 * ht), 1)
+    _check(g.ultima, _first(lambda v: float(greeks(vol=v).volga), c.vol, hv), big / hv**3, 1)
+
 
 @given(CASES)
 def test_black_76_greeks_match_finite_differences(c: Case) -> None:
@@ -243,7 +252,10 @@ def test_black_76_greeks_match_finite_differences(c: Case) -> None:
     def price(f_: float = f, vol: float = c.vol, t: float = c.t, r: float = c.r) -> float:
         return float(vl.black76_price(f_, k, t, vol, discount=math.exp(-r * t), kind=c.kind))
 
-    g = vl.black76_greeks(f, k, c.t, c.vol, discount=math.exp(-c.r * c.t), kind=c.kind)
+    def greeks(f_: float = f, vol: float = c.vol, t: float = c.t) -> vl.Greeks:
+        return vl.black76_greeks(f_, k, t, vol, discount=math.exp(-c.r * t), kind=c.kind)
+
+    g = greeks()
     hf = 1e-3 * f * c.vol * math.sqrt(c.t)
     hv, ht, hr = 1e-3 * c.vol, 1e-3 * c.t, 1e-3 * c.vol / math.sqrt(c.t)
     big = max(f, k)
@@ -259,16 +271,81 @@ def test_black_76_greeks_match_finite_differences(c: Case) -> None:
     vanna = _first(lambda x: _first(lambda v: price(f_=x, vol=v), c.vol, hv), f, hf)
     _check(g.vanna, vanna, big / (hf * hv), 2)
 
+    # First differences of analytic lower-order Greeks use the same step rule (order 1).
+    _check(g.speed, _first(lambda x: float(greeks(f_=x).gamma), f, hf), big / hf**3, 1)
+    _check(g.zomma, _first(lambda v: float(greeks(vol=v).gamma), c.vol, hv), big / (hf**2 * hv), 1)
+    # Color holds the forward and the continuously compounded rate fixed, like theta.
+    _check(g.color, -_first(lambda t: float(greeks(t=t).gamma), c.t, ht), big / (hf**2 * ht), 1)
+    _check(g.ultima, _first(lambda v: float(greeks(vol=v).volga), c.vol, hv), big / hv**3, 1)
+
+
+@pytest.mark.parametrize(
+    ("f", "k", "t", "vol", "d", "call"),
+    [
+        (120.0, 90.0, 0.5, 0.25, 0.98, True),  # in the money
+        (100.0, 100.0, 1.0, 0.20, 0.95, True),  # at the money
+        (80.0, 140.0, 0.75, 0.30, 0.97, False),  # far out of the money
+        (100.0, 105.0, 0.04, 0.35, 0.998, True),  # short expiry
+        (100.0, 85.0, 3.5, 0.22, 0.85, False),  # long expiry
+    ],
+)
+def test_black_76_third_order_greeks_match_mpmath(
+    f: float, k: float, t: float, vol: float, d: float, call: bool
+) -> None:
+    g = vl.black76_greeks(f, k, t, vol, discount=d, kind="call" if call else "put")
+    fm, km, tm, vm, dm = map(mp.mpf, (f, k, t, vol, d))
+    rate = -mp.log(dm) / tm
+
+    want_speed = float(mp.diff(lambda f_: mp_black76(f_, km, tm, vm, dm, call), fm, 3))
+    want_zomma = float(
+        mp.diff(
+            lambda v_: mp.diff(lambda f_: mp_black76(f_, km, tm, v_, dm, call), fm, 2),
+            vm,
+            1,
+        )
+    )
+    want_color = float(
+        -mp.diff(
+            lambda t_: mp.diff(
+                lambda f_: mp_black76(f_, km, t_, vm, mp.exp(-rate * t_), call), fm, 2
+            ),
+            tm,
+            1,
+        )
+    )
+    want_ultima = float(mp.diff(lambda v_: mp_black76(fm, km, tm, v_, dm, call), vm, 3))
+
+    # Float64 evaluation loses a few digits near d1 * d2 = 1 or in the wings while the
+    # 60-digit mpmath reference stays exact, so 1e-10 relative holds everywhere here.
+    assert float(g.speed) == pytest.approx(want_speed, rel=1e-10)
+    assert float(g.zomma) == pytest.approx(want_zomma, rel=1e-10)
+    assert float(g.color) == pytest.approx(want_color, rel=1e-10)
+    assert float(g.ultima) == pytest.approx(want_ultima, rel=1e-10)
+
 
 def test_greeks_at_zero_volatility_take_their_limits() -> None:
     g = vl.black76_greeks(100.0, [90.0, 110.0, 100.0], 1.0, 0.0, discount=0.9)
     assert g.delta.tolist() == pytest.approx([0.9, 0.0, 0.45])
-    assert g.gamma[:2].tolist() == [0.0, 0.0]
-    assert np.isnan(g.gamma[2])  # the limit at the money does not exist
+    for name in ("gamma", "vega", "vanna", "volga", "speed", "zomma", "color", "ultima"):
+        values = getattr(g, name)
+        assert values[:2].tolist() == [0.0, 0.0]
+        assert np.isnan(values[2])  # the limit at the money does not exist
 
 
 def test_greeks_to_dict() -> None:
     g = vl.black_scholes_greeks(42.0, 40.0, 0.5, 0.2, rate=0.1)
     d = g.to_dict()
-    assert set(d) == {"delta", "gamma", "vega", "theta", "rho", "vanna", "volga"}
+    assert set(d) == {
+        "delta",
+        "gamma",
+        "vega",
+        "theta",
+        "rho",
+        "vanna",
+        "volga",
+        "speed",
+        "zomma",
+        "color",
+        "ultima",
+    }
     assert float(d["delta"]) == pytest.approx(0.7791, abs=5e-5)
