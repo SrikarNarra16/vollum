@@ -53,7 +53,7 @@ from vollum.iv import (
 from vollum.ssvi import SSVI, HestonLikePhi, PowerLawPhi, SSVISurface, fit_ssvi
 from vollum.svi import JumpWingsSVI, NaturalSVI, RawSVI, SVISmile, fit_svi
 
-__version__ = "0.2.0"
+__version__ = "0.3.0.dev0"
 
 __all__ = [
     "SSVI",

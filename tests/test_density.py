@@ -155,23 +155,45 @@ def _assert_density_integrates_and_matches_cdf(
     ],
     density: vl.Density,
 ) -> None:
+    def mean_integrand(k: float) -> float:
+        # K * K * q(K) per unit log-moneyness, written as F * g / (sqrt(2 pi w)) *
+        # exp(k - d_minus**2 / 2). The library computes q(K) with exp(-d_minus**2 / 2) on
+        # its own, which underflows to zero far in a wing whose slope is near 2 while
+        # K * K * q(K) is still about 1e-6 there: it decays only like
+        # exp(-k (2 - slope)**2 / (8 slope)). Folding K into the exponent keeps that tail
+        # in the mean, and never forms the strike, which overflows past k = 709.
+        k_arr = np.array([k], dtype=np.float64)
+        w, dw, d2w = derivatives(k_arr)
+        g = float(vl.durrleman_g(k_arr, w, dw, d2w)[0])
+        root = math.sqrt(float(w[0]))
+        d_minus = -k / root - 0.5 * root
+        return forward * g / (math.sqrt(2.0 * math.pi) * root) * math.exp(k - 0.5 * d_minus**2)
+
     def eval_point(k: float, moment: int) -> float:
-        # Past |k| > 600, strike = forward * exp(k) overflows IEEE float64 while
-        # sub-critical wing densities have decayed far below floating-point underflow.
+        # Past |k| > 600, strike = forward * exp(k) overflows IEEE float64, and the density
+        # itself (decaying at least like exp(-|k|)) is far below underflow.
         if abs(k) > 600.0:
-            return 0.0
+            return mean_integrand(k) if moment == 1 and k > 0.0 else 0.0
         strike = forward * math.exp(k)
         strike_arr = np.array([strike], dtype=np.float64)
         k_arr = np.array([k], dtype=np.float64)
         pdf_arr, _ = density_from_smile(strike_arr, forward, *derivatives(k_arr))
         pdf_val = float(pdf_arr[0])
         assert math.isfinite(pdf_val), (k, pdf_val)
+        if moment == 1 and pdf_val < 1e-290:
+            # Near or past underflow: the library's density has lost its digits here.
+            return mean_integrand(k)
         if pdf_val == 0.0:
             return 0.0
         # Change of variables dK = K dk gives K * q(K) for total probability and
         # K * (K * q(K)) for the forward mean (without squaring large strikes).
         prob_density = strike * pdf_val
-        return prob_density if moment == 0 else strike * prob_density
+        if moment == 0:
+            return prob_density
+        value = strike * prob_density
+        # The tail formula is the library's density, rearranged: check it where both hold.
+        assert math.isclose(value, mean_integrand(k), rel_tol=1e-9, abs_tol=1e-300), k
+        return value
 
     prob, prob_err = quad(
         eval_point, -np.inf, np.inf, args=(0,), epsabs=1e-10, epsrel=1e-10, limit=200

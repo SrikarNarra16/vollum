@@ -30,7 +30,10 @@ stop before the upload, so a release starts from a build that has already passed
 
 1. In one pull request, set `__version__` in `src/vollum/__init__.py` and
    `version` in `CITATION.cff` to the new version, and move the changelog's
-   *Unreleased* entries under a heading for it. Merge it once every check passes.
+   *Unreleased* entries under a heading for it. Then run
+   `uv run --group art python scripts/render_readme_art.py` (fonts as in
+   `assets/fonts/README.md`) so the README banner shows the new edition; a test
+   fails until it does. Merge it once every check passes.
 2. On GitHub, draft a new release from `main` with a new tag `v` plus the version,
    for example `v0.1.0`. Title it *Vollum 0.1.0* and paste that version's changelog
    section as the notes. Publish it.
