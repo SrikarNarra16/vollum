@@ -8,7 +8,7 @@ holds the details, and GitHub turns it into APA and BibTeX under "Cite this repo
   author  = {Narra, Srikar},
   title   = {Vollum: volatility surfaces you can trust},
   year    = {2026},
-  version = {0.1.0},
+  version = {0.2.0},
   license = {BSD-3-Clause},
   url     = {https://github.com/SrikarNarra16/vollum}
 }

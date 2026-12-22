@@ -17,7 +17,7 @@ style fit for a research note. It is written in NumPy and SciPy, typed
 throughout, and tested against published values and arbitrary-precision
 references.
 
-**Status.** Vollum 0.1 is the first release. The whole road from a raw chain
+**Status.** Vollum 0.2 is the current release. The whole road from a raw chain
 to an arbitrage-free surface works and is tested: implied volatility, cleaning,
 forwards, SVI and SSVI fits, arbitrage checks, the risk-neutral density and
 charts. It is alpha software, so names may still change before 1.0; every
@@ -42,7 +42,8 @@ how-to guides, the theory with its references, and every public function.
 - **Prices** for European calls and puts under Black–Scholes–Merton (spot, rate,
   dividend yield) and Black-76 (forward, discount factor), for any broadcastable
   array of inputs.
-- **Greeks** for both models: delta, gamma, vega, theta, rho, vanna and volga.
+- **Greeks** for both models: delta, gamma, vega, theta, rho, vanna, volga, speed,
+  zomma, color and ultima.
 - **Implied volatility** with Peter Jäckel's "Let's Be Rational": two
   Householder steps from a rational first guess. Every answer is then checked
   against its own price, and any point the check cannot certify is solved
@@ -273,10 +274,11 @@ print(vogt.check_arbitrage(forward=4850.0))
 
 | Version | What it adds |
 | --- | --- |
-| 0.1 Core (this release) | Prices, Greeks and implied vol; chain cleaning and forwards; SVI per expiry and SSVI across expiries; butterfly and calendar arbitrage checks; risk-neutral density; smile, total variance and density charts; a sample dataset; documentation |
-| 0.2 Models | SABR, extended SSVI, data loaders |
-| 0.3 Dynamics | Heston calibration, Dupire local volatility, an optional Numba backend, conda-forge |
-| 0.4 Products | Variance swaps, a VIX-style index, sticky-strike and sticky-delta scenarios |
+| 0.1 Core | Prices, Greeks and implied vol; chain cleaning and forwards; SVI per expiry and SSVI across expiries; butterfly and calendar arbitrage checks; risk-neutral density; smile, total variance and density charts; a sample dataset; documentation |
+| 0.2 Parameterizations (this release) | Natural and jump-wings SVI, a put–call parity check, third-order Greeks, Polars in every guide |
+| 0.3 Models | SABR, extended SSVI, data loaders |
+| 0.4 Dynamics | Heston calibration, Dupire local volatility, an optional Numba backend, conda-forge |
+| 0.5 Products | Variance swaps, a VIX-style index, sticky-strike and sticky-delta scenarios |
 | 1.0 Stable | A frozen API, complete docs, a deprecation policy and a paper for the Journal of Open Source Software |
 
 Out of scope: exotic pricing, market-data services, paid data and trading systems.
@@ -292,6 +294,9 @@ Vollum is built to be easy to contribute to. Setup is one command, every
 `good first issue` names the files to touch and the test to write, and every
 pull request gets a first review within 48 hours. Start with
 [CONTRIBUTING.md](https://github.com/SrikarNarra16/vollum/blob/main/CONTRIBUTING.md).
+
+Thank you to everyone whose work is in Vollum:
+[@ShashankS1011](https://github.com/ShashankS1011).
 
 ## Citing Vollum
 
