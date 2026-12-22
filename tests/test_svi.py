@@ -370,3 +370,173 @@ def test_natural_svi_cross_checks_ssvi_smile(
     )
     np.testing.assert_allclose(nat.total_variance(K), ssvi_w, rtol=1e-14, atol=1e-15)
     np.testing.assert_allclose(nat.to_raw().total_variance(K), ssvi_w, rtol=1e-14, atol=1e-15)
+
+
+# --- Weight presets ---------------------------------------------------------------------
+
+
+def test_quote_weights_formulas_nan_bid_floor_and_errors() -> None:
+    vols = _vols()
+
+    np.testing.assert_array_equal(vl.quote_weights(vols, "equal"), np.ones(len(vols)))
+
+    vega_w = vl.quote_weights(vols, "vega")
+    indep_vega = np.array(
+        [
+            float(
+                vl.black76_greeks(
+                    float(vols.forward[i]),
+                    float(vols.strike[i]),
+                    float(vols.time[i]),
+                    float(vols.vol[i]),
+                    discount=float(vols.discount[i]),
+                ).vega
+            )
+            ** 2
+            for i in range(len(vols))
+        ]
+    )
+    np.testing.assert_allclose(vega_w, indep_vega, rtol=1e-14, atol=0.0)
+
+    # Inject a NaN bid_vol on quote 0 and a locked spread (< MIN_SPREAD_WIDTH) on quote 1.
+    bid = vols.bid_vol.copy()
+    ask = vols.ask_vol.copy()
+    mid = vols.vol.copy()
+    bid[0] = math.nan
+    ask[0] = mid[0] + 0.005
+    bid[1] = mid[1] - 1e-6
+    ask[1] = mid[1] + 1e-6
+    tweaked = vl.ImpliedVols(
+        vols.valuation,
+        vols.expiry,
+        vols.strike,
+        vols.kind,
+        vols.forward,
+        vols.discount,
+        mid,
+        bid,
+        ask,
+        vols.row,
+    )
+    spread_w = vl.quote_weights(tweaked, "spread")
+    want_0 = 1.0 / (2.0 * (ask[0] - mid[0])) ** 2
+    assert spread_w[0] == pytest.approx(want_0, rel=1e-14)
+    # Locked quote hits MIN_SPREAD_WIDTH = 1e-4 -> weight = 1e8.
+    assert spread_w[1] == pytest.approx(1.0 / (1e-4) ** 2, rel=1e-14)
+    expected_rest = 1.0 / (ask[2:] - bid[2:]) ** 2
+    np.testing.assert_allclose(spread_w[2:], expected_rest, rtol=1e-14)
+
+    with pytest.raises(ValueError, match=r"equal.*vega.*spread"):
+        vl.quote_weights(vols, "bad")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("preset", ["equal", "vega", "spread"])
+def test_weight_presets_match_array_and_recover_smile(preset: str) -> None:
+    vols = _vols()
+    arr = vl.quote_weights(vols, preset)  # type: ignore[arg-type]
+
+    smile_preset = vl.fit_svi(vols, "2027-03-19", weights=preset)  # type: ignore[arg-type]
+    smile_arr = vl.fit_svi(vols, "2027-03-19", weights=arr)
+    assert smile_preset.params == smile_arr.params
+    assert smile_preset.rmse < 1e-9
+    for name in ("a", "b", "rho", "m", "sigma"):
+        assert getattr(smile_preset.params, name) == pytest.approx(getattr(TRUE, name), abs=1e-7)
+
+    surf_preset = vl.fit_ssvi(vols, weights=preset)  # type: ignore[arg-type]
+    surf_arr = vl.fit_ssvi(vols, weights=arr)
+    assert surf_preset.params == surf_arr.params
+    np.testing.assert_array_equal(surf_preset.theta, surf_arr.theta)
+
+
+def test_vega_weights_minimize_price_ls_on_ssvi() -> None:
+    ssvi = vl.SSVI(rho=-0.6, phi=vl.PowerLawPhi(eta=1.1, gamma=0.4))
+    chain = synthetic_chain(
+        {
+            "2027-03-19": (4850.0, 0.9965, ssvi.smile(0.015)),
+            "2027-06-18": (4900.0, 0.9850, ssvi.smile(0.035)),
+        },
+        np.exp(np.linspace(-0.45, 0.35, 25)),
+    ).clean()
+    vols = vl.implied_vol(chain, vl.forwards(chain))
+
+    # Small perturbation (0.1 vol point = 0.001): price_err ~= vega * vol_err holds to first order.
+    rng = np.random.default_rng(17)
+    noisy_vol = vols.vol + rng.normal(0.0, 0.001, size=len(vols))
+    noisy = vl.ImpliedVols(
+        vols.valuation,
+        vols.expiry,
+        vols.strike,
+        vols.kind,
+        vols.forward,
+        vols.discount,
+        noisy_vol,
+        vols.bid_vol,
+        vols.ask_vol,
+        vols.row,
+    )
+
+    fit_eq = vl.fit_ssvi(noisy, weights="equal")
+    fit_vega = vl.fit_ssvi(noisy, weights="vega")
+
+    err_eq = fit_eq.vol(noisy.strike, noisy.expiry) - noisy.vol
+    err_vg = fit_vega.vol(noisy.strike, noisy.expiry) - noisy.vol
+    vega = vl.black76_greeks(
+        noisy.forward, noisy.strike, noisy.time, noisy.vol, discount=noisy.discount
+    ).vega
+
+    assert float(np.sum(err_eq**2)) < float(np.sum(err_vg**2))
+    assert float(np.sum((vega * err_vg) ** 2)) < float(np.sum((vega * err_eq) ** 2))
+
+    p_quote = vl.black76_price(
+        noisy.forward, noisy.strike, noisy.time, noisy.vol, discount=noisy.discount, kind=noisy.kind
+    )
+    p_eq = vl.black76_price(
+        noisy.forward,
+        noisy.strike,
+        noisy.time,
+        fit_eq.vol(noisy.strike, noisy.expiry),
+        discount=noisy.discount,
+        kind=noisy.kind,
+    )
+    p_vg = vl.black76_price(
+        noisy.forward,
+        noisy.strike,
+        noisy.time,
+        fit_vega.vol(noisy.strike, noisy.expiry),
+        discount=noisy.discount,
+        kind=noisy.kind,
+    )
+    assert float(np.sum((p_vg - p_quote) ** 2)) < float(np.sum((p_eq - p_quote) ** 2))
+
+
+def test_spread_weights_resist_wide_outlier_quote() -> None:
+    vols = _vols()
+    mid = vols.vol.copy()
+    bid = mid - 0.001
+    ask = mid + 0.001
+
+    # Bump quote 10 in the first expiry upward by 2 vol points and give it a wide spread.
+    idx = 10
+    true_val = float(mid[idx])
+    strike_bumped = float(vols.strike[idx])
+    mid[idx] = true_val + 0.02
+    bid[idx] = mid[idx] - 0.05
+    ask[idx] = mid[idx] + 0.05
+
+    bumped = vl.ImpliedVols(
+        vols.valuation,
+        vols.expiry,
+        vols.strike,
+        vols.kind,
+        vols.forward,
+        vols.discount,
+        mid,
+        bid,
+        ask,
+        vols.row,
+    )
+    smile_eq = vl.fit_svi(bumped, "2027-03-19", weights="equal")
+    smile_sp = vl.fit_svi(bumped, "2027-03-19", weights="spread")
+    pull_eq = abs(float(smile_eq.vol(strike_bumped)) - true_val)
+    pull_sp = abs(float(smile_sp.vol(strike_bumped)) - true_val)
+    assert pull_sp < pull_eq

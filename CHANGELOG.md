@@ -8,6 +8,7 @@ Every change a user could notice is listed here. The format follows
 
 ### Added
 
+- `quote_weights` and `weights="equal" | "vega" | "spread"` presets in `fit_svi` and `fit_ssvi`.
 - `JumpWingsSVI` parameterization and conversions to and from `RawSVI`.
 - `NaturalSVI` parameterization and exact conversions to and from `RawSVI`.
 - `check_parity` and `ParityReport` to report call–put pairs whose bid–ask parity band excludes `D(F - K)`.

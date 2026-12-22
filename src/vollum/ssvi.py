@@ -65,7 +65,7 @@ from vollum._dates import (
 from vollum._typing import ArrayLike, FloatArray, IntArray, as_float_array, read_only
 from vollum.arbitrage import CalendarReport, SurfaceReport, calendar_pair
 from vollum.density import Density, default_strikes, density_from_smile
-from vollum.svi import NaturalSVI, RawSVI
+from vollum.svi import NaturalSVI, RawSVI, WeightPreset, quote_weights
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -618,7 +618,7 @@ def fit_ssvi(
     *,
     phi: PhiKind = "power_law",
     expiries: Sequence[DateLike] | None = None,
-    weights: ArrayLike | None = None,
+    weights: ArrayLike | WeightPreset | None = None,
 ) -> SSVISurface:
     """Fit an SSVI surface to every expiry of a chain's implied vols at once.
 
@@ -629,8 +629,9 @@ def fit_ssvi(
             :class:`PowerLawPhi`, or ``"heston"`` for :class:`HestonLikePhi`.
         expiries: Which expiries to fit. By default, all of them.
         weights: Relative importance of each quote, aligned with ``vols`` (one entry
-            per quote across all expiries). ``None`` (the default) weights all quotes
-            equally in implied volatility.
+            per quote across all expiries), or one of ``"equal"``, ``"vega"``, or
+            ``"spread"`` from :func:`~vollum.quote_weights`. ``None`` (the default)
+            weights all quotes equally in implied volatility.
 
     Returns:
         An :class:`SSVISurface`, free of static arbitrage by construction. See the
@@ -638,7 +639,7 @@ def fit_ssvi(
 
     Raises:
         ValueError: if an expiry has fewer than three usable quotes, or is not after
-            the valuation time, or ``phi`` is unknown.
+            the valuation time, or ``phi`` or ``weights`` preset is unknown.
 
     Examples:
         The quickstart in the README fits the sample chain from a raw table of quotes to
@@ -646,7 +647,12 @@ def fit_ssvi(
     """
     if phi not in ("power_law", "heston"):
         raise ValueError(f"phi must be 'power_law' or 'heston', not {phi!r}.")
-    user = np.ones(len(vols)) if weights is None else as_float_array(weights)
+    if isinstance(weights, str):
+        user = quote_weights(vols, cast("WeightPreset", weights))
+    elif weights is None:
+        user = np.ones(len(vols), dtype=np.float64)
+    else:
+        user = as_float_array(weights)
     if user.shape != (len(vols),):
         raise ValueError(
             f"weights must have one entry per quote in vols, {len(vols)}; got {user.shape}."

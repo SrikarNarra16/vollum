@@ -71,7 +71,7 @@ nitpick_ignore_regex = [
     # Type aliases for arguments, explained in the API reference's introduction.
     (
         r"py:.*",
-        r"(vollum\.(_dates|chain|ssvi|iv)\.)?(DatetimeArray|DateLike|Backend|Reason|Quotes|PhiKind|Phi)",
+        r"(vollum\.(_dates|chain|ssvi|svi|iv)\.)?(DatetimeArray|DateLike|Backend|Reason|Quotes|PhiKind|Phi|WeightPreset)",
     ),
     # The standard library's datetime module, imported as dt for annotations.
     (r"py:class", r"dt\..*"),

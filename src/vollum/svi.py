@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 from scipy.optimize import least_squares, minimize
@@ -55,12 +55,19 @@ from scipy.optimize import least_squares, minimize
 from vollum._dates import DateLike, as_datetime, iso
 from vollum._typing import ArrayLike, FloatArray, as_float_array
 from vollum.arbitrage import MAX_WING_SLOPE, ButterflyReport, durrleman_g, scan_butterfly
+from vollum.black import black76_greeks
 from vollum.density import Density, default_strikes, density_from_smile
 
 if TYPE_CHECKING:
     from vollum.iv import ImpliedVols
 
-__all__ = ["JumpWingsSVI", "NaturalSVI", "RawSVI", "SVISmile", "fit_svi"]
+__all__ = ["JumpWingsSVI", "NaturalSVI", "RawSVI", "SVISmile", "fit_svi", "quote_weights"]
+
+type WeightPreset = Literal["equal", "vega", "spread"]
+"""Built-in weighting scheme for :func:`fit_svi` and :func:`~vollum.fit_ssvi`."""
+
+MIN_SPREAD_WIDTH = 1e-4
+"""Floor on the bid-ask volatility spread (0.01 vol point) for ``weights="spread"``."""
 
 _SLOPE_LIMIT = MAX_WING_SLOPE * (1.0 - 1e-6)
 """Steepest wing a fit may return: just inside Lee's bound, so it passes the check."""
@@ -581,11 +588,66 @@ class SVISmile:
         )
 
 
+def quote_weights(vols: ImpliedVols, by: WeightPreset) -> FloatArray:
+    r"""One weight per quote in ``vols``, for the given preset.
+
+    Both :func:`fit_svi` and :func:`~vollum.fit_ssvi` minimize the weighted sum of squared
+    implied-volatility errors :math:`\sum w_i (\sigma_i^{\text{model}} - \sigma_i)^2`
+    within an expiry, so each preset chooses a statistical or economic loss function
+    (Christoffersen and Jacobs, 2004):
+
+    - ``"equal"``: all ones, minimizing unweighted mean squared volatility error.
+    - ``"vega"``: :math:`\text{vega}_i^2`, using Black-76 vega from
+      :func:`~vollum.black76_greeks` at each quote's mid volatility, forward, discount,
+      and expiry. Because a first-order option price error is
+      :math:`\Delta V_i \approx \text{vega}_i\,\Delta\sigma_i`, weighting by
+      :math:`\text{vega}_i^2` turns the fit into least squares in option price (unlike
+      libraries that weight linearly by vega, which corresponds to a different objective).
+    - ``"spread"``: :math:`1 / \max(\text{ask\_vol}_i - \text{bid\_vol}_i,\;
+      \text{MIN\_SPREAD\_WIDTH})^2`, scaling each residual by its own bid–ask width.
+      Where ``bid_vol`` is ``NaN``, the width falls back to twice the distance from the
+      mid vol to the ask vol, ``2 * (ask_vol - vol)``. Widths are floored at
+      :data:`MIN_SPREAD_WIDTH` (1e-4) so locked quotes cannot dominate the fit.
+
+    Args:
+        vols: Implied volatilities returned by :func:`~vollum.implied_vol`.
+        by: One of ``"equal"``, ``"vega"``, or ``"spread"``.
+
+    Returns:
+        A one-dimensional ``float64`` array with one entry per quote in ``vols``.
+
+    Raises:
+        ValueError: if ``by`` is not one of ``"equal"``, ``"vega"``, or ``"spread"``.
+
+    References:
+        Christoffersen, P. and Jacobs, K. (2004). The importance of the loss function in
+        option valuation. *Journal of Financial Economics*, 72(2), 291–318.
+        https://doi.org/10.1016/j.jfineco.2003.02.001
+    """
+    if by == "equal":
+        return np.ones(len(vols), dtype=np.float64)
+    if by == "vega":
+        greeks = black76_greeks(
+            vols.forward, vols.strike, vols.time, vols.vol, discount=vols.discount
+        )
+        return np.asarray(greeks.vega * greeks.vega, dtype=np.float64)
+    if by == "spread":
+        with np.errstate(invalid="ignore"):
+            width = np.where(
+                np.isnan(vols.bid_vol),
+                2.0 * (vols.ask_vol - vols.vol),
+                vols.ask_vol - vols.bid_vol,
+            )
+            floored = np.maximum(width, MIN_SPREAD_WIDTH)
+            return np.asarray(1.0 / (floored * floored), dtype=np.float64)
+    raise ValueError(f"Unknown weight preset {by!r}; expected one of 'equal', 'vega', or 'spread'.")
+
+
 def fit_svi(
     vols: ImpliedVols,
     expiry: DateLike | None = None,
     *,
-    weights: ArrayLike | None = None,
+    weights: ArrayLike | WeightPreset | None = None,
 ) -> SVISmile:
     """Fit raw SVI to one expiry of a chain's implied vols.
 
@@ -594,15 +656,16 @@ def fit_svi(
             left out.
         expiry: Which expiry to fit. May be left out when ``vols`` has only one.
         weights: Relative importance of each quote, aligned with ``vols`` (one entry
-            per quote across all expiries). ``None`` (the default) weights all quotes
-            equally in implied volatility.
+            per quote across all expiries), or one of the presets ``"equal"``,
+            ``"vega"``, or ``"spread"`` from :func:`quote_weights`. ``None`` (the
+            default) weights all quotes equally in implied volatility.
 
     Returns:
         An :class:`SVISmile`.
 
     Raises:
         ValueError: if the expiry is missing or ambiguous, or has fewer than five
-            usable quotes.
+            usable quotes, or an unknown weight preset is passed.
 
     Examples:
         See the quickstart in the README, which runs from a raw chain to a fitted and
@@ -615,7 +678,12 @@ def fit_svi(
         when = vols.expiries[0]
     else:
         when = as_datetime(expiry)
-    user = None if weights is None else as_float_array(weights)
+    if isinstance(weights, str):
+        user: FloatArray | None = quote_weights(vols, cast("WeightPreset", weights))
+    elif weights is None:
+        user = None
+    else:
+        user = as_float_array(weights)
     if user is not None and user.shape != (len(vols),):
         raise ValueError(
             f"weights must have one entry per quote in vols, {len(vols)}; got {user.shape}."

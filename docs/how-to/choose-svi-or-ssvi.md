@@ -140,6 +140,25 @@ A crossing beyond the quotes still matters. A density, a variance swap or a far
 out-of-the-money option priced from those smiles reads the wing, and there the two
 expiries disagree about which is worth more.
 
+## Choosing weights
+
+Both {func}`~vollum.fit_svi` and {func}`~vollum.fit_ssvi` accept a ``weights`` preset or
+a custom array via {func}`~vollum.quote_weights`:
+
+- ``"equal"`` (the default): every quote carries weight 1, minimizing unweighted squared
+  error in implied volatility.
+- ``"vega"``: weights by :math:`\text{vega}^2`, turning the objective into least squares
+  in option price to first order (Christoffersen and Jacobs, 2004). Near-the-money options
+  carry most of the price sensitivity, while deep wings receive little weight.
+- ``"spread"``: weights by :math:`1 / (\text{ask\_vol} - \text{bid\_vol})^2`, putting
+  tightly quoted markets in control while down-weighting wide, illiquid wings.
+
+```{code-cell} ipython3
+surface_vega = vl.fit_ssvi(vols, weights="vega")
+surface_spread = vl.fit_ssvi(vols, weights="spread")
+round(100 * surface_vega.rmse, 3), round(100 * surface_spread.rmse, 3)
+```
+
 ## When to use which
 
 | You need | Use |
