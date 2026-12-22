@@ -12,6 +12,7 @@ from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 import vollum as vl
+from vollum.svi import _gatheral_jacquier_alpha
 
 from .conftest import synthetic_chain
 
@@ -370,3 +371,143 @@ def test_natural_svi_cross_checks_ssvi_smile(
     )
     np.testing.assert_allclose(nat.total_variance(K), ssvi_w, rtol=1e-14, atol=1e-15)
     np.testing.assert_allclose(nat.to_raw().total_variance(K), ssvi_w, rtol=1e-14, atol=1e-15)
+
+
+# --- SVI surface time interpolation ----------------------------------------------------
+
+
+def _make_ssvi_slices() -> tuple[vl.SSVI, list[vl.SVISmile]]:
+    ssvi = vl.SSVI(rho=-0.6, phi=vl.PowerLawPhi(eta=1.1, gamma=0.4))
+    smiles = [
+        vl.SVISmile(
+            expiry=np.datetime64("2027-03-19", "s"),
+            time=90.0 / 365.0,
+            forward=100.0,
+            discount=0.99,
+            params=ssvi.smile(0.015),
+            n_quotes=0,
+            rmse=0.0,
+            max_error=0.0,
+        ),
+        vl.SVISmile(
+            expiry=np.datetime64("2027-09-15", "s"),
+            time=270.0 / 365.0,
+            forward=102.0,
+            discount=0.97,
+            params=ssvi.smile(0.045),
+            n_quotes=0,
+            rmse=0.0,
+            max_error=0.0,
+        ),
+    ]
+    return ssvi, smiles
+
+
+def test_svi_surface_matches_fitted_slices_and_alpha() -> None:
+    _, smiles = _make_ssvi_slices()
+    # Unordered input still stores earliest first.
+    surface = vl.SVISurface.from_smiles([smiles[1], smiles[0]])
+    assert surface.smiles[0].expiry < surface.smiles[1].expiry
+
+    strikes = np.array([75.0, 90.0, 100.0, 115.0, 140.0])
+    for smile in smiles:
+        got_w = surface.total_variance(strikes, smile.expiry)
+        np.testing.assert_allclose(got_w, smile.total_variance(strikes), rtol=1e-13)
+        np.testing.assert_allclose(
+            surface.vol(strikes, smile.expiry), smile.vol(strikes), rtol=1e-13
+        )
+
+    # Hand-worked alpha_t from Gatheral & Jacquier (2014) eq (5.2) at t = 150 / 365:
+    # theta1 = 0.015, theta2 = 0.045, frac = (150 - 90) / (270 - 90) = 1/3 -> theta_t = 0.025.
+    theta1 = 0.015
+    theta2 = 0.045
+    theta_t = theta1 + (1.0 / 3.0) * (theta2 - theta1)
+    want_alpha = (math.sqrt(theta2) - math.sqrt(theta_t)) / (math.sqrt(theta2) - math.sqrt(theta1))
+    got_alpha = float(_gatheral_jacquier_alpha(theta1, theta2, theta_t))
+    assert got_alpha == pytest.approx(want_alpha, rel=1e-15, abs=0.0)
+
+
+def test_svi_surface_is_calendar_and_butterfly_arbitrage_free() -> None:
+    _, smiles = _make_ssvi_slices()
+    surface = vl.SVISurface.from_smiles(smiles)
+
+    dates = ["2027-03-19", "2027-05-03", "2027-06-17", "2027-08-01", "2027-09-15"]
+    log_m = np.linspace(-0.7, 0.7, 29)
+    forwards = np.array(
+        [
+            math.exp((1.0 - f) * math.log(smiles[0].forward) + f * math.log(smiles[1].forward))
+            for f in (0.0, 0.25, 0.5, 0.75, 1.0)
+        ]
+    )
+
+    # At fixed log-moneyness across intermediate dates, total variance must never fall.
+    w_grid = np.array(
+        [
+            surface.total_variance(fwd * np.exp(log_m), dt)
+            for fwd, dt in zip(forwards, dates, strict=True)
+        ]
+    )
+    assert np.all(np.diff(w_grid, axis=0) >= -1e-14)
+
+    # Call prices implied by an intermediate slice must be convex in strike (mpmath 60-digit check).
+    mid_date = "2027-06-17"
+    mid_fwd = float(forwards[2])
+    h = 0.5
+    strikes = np.linspace(65.0, 145.0, 17)
+
+    def mp_black_call(f_val: float, k_val: float, w_val: float) -> mp.mpf:
+        f_m = mp.mpf(repr(f_val))
+        k_m = mp.mpf(repr(k_val))
+        s_m = mp.sqrt(mp.mpf(repr(w_val)))
+        d1 = mp.log(f_m / k_m) / s_m + s_m / 2
+        d2 = d1 - s_m
+        return f_m * mp.ncdf(d1) - k_m * mp.ncdf(d2)
+
+    with mp.workdps(60):
+        for k0 in strikes:
+            w_m, w_0, w_p = surface.total_variance(np.array([k0 - h, k0, k0 + h]), mid_date)
+            c_m = mp_black_call(mid_fwd, float(k0 - h), float(w_m))
+            c_0 = mp_black_call(mid_fwd, float(k0), float(w_0))
+            c_p = mp_black_call(mid_fwd, float(k0 + h), float(w_p))
+            second_diff = c_m - 2 * c_0 + c_p
+            assert float(second_diff) >= -1e-13
+
+
+def test_svi_surface_checks_calendar_and_rejects_out_of_range_expiries() -> None:
+    crossing_a = vl.SVISmile(
+        expiry=np.datetime64("2027-03-19", "s"),
+        time=0.25,
+        forward=100.0,
+        discount=1.0,
+        params=vl.RawSVI(a=0.020, b=0.10, rho=-0.4, m=0.0, sigma=0.2),
+        n_quotes=0,
+        rmse=0.0,
+        max_error=0.0,
+    )
+    crossing_b = vl.SVISmile(
+        expiry=np.datetime64("2027-06-18", "s"),
+        time=0.50,
+        forward=100.0,
+        discount=1.0,
+        params=vl.RawSVI(a=0.005, b=0.15, rho=-0.4, m=0.0, sigma=0.2),
+        n_quotes=0,
+        rmse=0.0,
+        max_error=0.0,
+    )
+    with pytest.raises(ValueError, match="2027-03-19 to 2027-06-18"):
+        vl.SVISurface.from_smiles([crossing_a, crossing_b])
+
+    unchecked = vl.SVISurface.from_smiles([crossing_a, crossing_b], check=False)
+    assert len(unchecked.smiles) == 2
+
+    _, smiles = _make_ssvi_slices()
+    surface = vl.SVISurface.from_smiles(smiles)
+    with pytest.raises(ValueError, match="outside the fitted expiries"):
+        surface.total_variance(100.0, "2027-01-01")
+    with pytest.raises(ValueError, match="outside the fitted expiries"):
+        surface.vol(100.0, "2028-01-01")
+
+    # Broadcasting strikes (2, 1) against expiries (3,) produces shape (2, 3).
+    vol_grid = surface.vol(np.array([[95.0], [105.0]]), ["2027-03-19", "2027-06-17", "2027-09-15"])
+    assert vol_grid.shape == (2, 3)
+    assert np.all(np.isfinite(vol_grid))

@@ -21,6 +21,10 @@ A raw SVI smile for one expiry, its fit, and the parameters behind it.
 .. autoclass:: SVISmile
 ```
 
+```{eval-rst}
+.. autoclass:: SVISurface
+```
+
 ## The parameterization
 
 ```{eval-rst}

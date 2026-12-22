@@ -52,15 +52,25 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from scipy.optimize import least_squares, minimize
 
-from vollum._dates import DateLike, as_datetime, iso
+from vollum._dates import DateLike, as_datetime, as_datetime_array, iso
+from vollum._normalized import normalized_black
 from vollum._typing import ArrayLike, FloatArray, as_float_array
-from vollum.arbitrage import MAX_WING_SLOPE, ButterflyReport, durrleman_g, scan_butterfly
+from vollum.arbitrage import (
+    MAX_WING_SLOPE,
+    ButterflyReport,
+    check_calendar,
+    durrleman_g,
+    scan_butterfly,
+)
 from vollum.density import Density, default_strikes, density_from_smile
+from vollum.iv import normalized_implied_vol
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from vollum.iv import ImpliedVols
 
-__all__ = ["JumpWingsSVI", "NaturalSVI", "RawSVI", "SVISmile", "fit_svi"]
+__all__ = ["JumpWingsSVI", "NaturalSVI", "RawSVI", "SVISmile", "SVISurface", "fit_svi"]
 
 _SLOPE_LIMIT = MAX_WING_SLOPE * (1.0 - 1e-6)
 """Steepest wing a fit may return: just inside Lee's bound, so it passes the check."""
@@ -578,6 +588,215 @@ class SVISmile:
             f"SVISmile({iso(self.expiry)}, a={p.a:.6g}, b={p.b:.6g}, rho={p.rho:.6g}, "
             f"m={p.m:.6g}, sigma={p.sigma:.6g}; {self.n_quotes} quotes, "
             f"rmse {self.rmse:.3g})"
+        )
+
+
+def _gatheral_jacquier_alpha(
+    theta1: ArrayLike, theta2: ArrayLike, theta_t: ArrayLike
+) -> FloatArray:
+    """Equation (5.2) mixing weight from Gatheral and Jacquier (2014), section 5.3."""
+    th1 = as_float_array(theta1)
+    th2 = as_float_array(theta2)
+    th_t = as_float_array(theta_t)
+    denom = np.sqrt(th2) - np.sqrt(th1)
+    num = np.sqrt(th2) - np.sqrt(th_t)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.asarray(np.where(denom > 0.0, num / denom, 0.5), dtype=np.float64)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class SVISurface:
+    r"""An arbitrage-free SVI surface interpolated in time across fitted slices.
+
+    Between fitted expiries, total implied variance follows Lemma 5.1 of Gatheral and
+    Jacquier (2014, section 5.3): undiscounted call prices at the same log-moneyness
+    are blended with weight
+
+    .. math::
+
+        \alpha_t = \frac{\sqrt{\theta_2} - \sqrt{\theta_t}}{\sqrt{\theta_2} - \sqrt{\theta_1}},
+        \qquad \theta_t = \theta_1 + \frac{t - t_1}{t_2 - t_1}(\theta_2 - \theta_1),
+
+    and inverted back to total variance through :func:`~vollum.normalized_implied_vol`.
+    Forwards and discount factors interpolate linearly in :math:`\ln F` and :math:`\ln D`.
+
+    Attributes:
+        smiles: Fitted :class:`SVISmile` slices, ordered earliest first.
+    """
+
+    smiles: tuple[SVISmile, ...]
+
+    def __post_init__(self) -> None:
+        if not self.smiles:
+            raise ValueError("At least one SVISmile is required to build an SVISurface.")
+        ordered = tuple(
+            sorted(
+                self.smiles, key=lambda s: int(s.expiry.astype("datetime64[s]").astype(np.int64))
+            )
+        )
+        for i, smile in enumerate(ordered):
+            if not math.isfinite(smile.time) or smile.time <= 0.0:
+                raise ValueError(f"Smile at {iso(smile.expiry)} must have positive time to expiry.")
+            if not math.isfinite(smile.forward) or smile.forward <= 0.0:
+                raise ValueError(f"Smile at {iso(smile.expiry)} must have positive forward.")
+            if not math.isfinite(smile.discount) or smile.discount <= 0.0:
+                raise ValueError(f"Smile at {iso(smile.expiry)} must have positive discount.")
+            if i > 0:
+                prev = ordered[i - 1]
+                if smile.expiry == prev.expiry or smile.time <= prev.time:
+                    raise ValueError(
+                        "Expiries must be strictly increasing; duplicate or out-of-order near "
+                        f"{iso(smile.expiry)}."
+                    )
+        object.__setattr__(self, "smiles", ordered)
+
+    @classmethod
+    def from_smiles(cls, smiles: Sequence[SVISmile], *, check: bool = True) -> SVISurface:
+        """Build an :class:`SVISurface` from per-expiry SVI fits, sorted earliest first.
+
+        Args:
+            smiles: Per-expiry fits from :func:`fit_svi` (in any order).
+            check: When ``True`` (the default), run each slice's butterfly check and
+                :func:`vollum.check_calendar`, raising :class:`ValueError` naming the
+                failing expiry or pair if any arbitrage is found.
+
+        Returns:
+            A validated :class:`SVISurface`.
+        """
+        surface = cls(tuple(smiles))
+        if check:
+            for smile in surface.smiles:
+                bfly = smile.check_arbitrage()
+                if not bfly.ok:
+                    raise ValueError(f"Butterfly arbitrage at expiry {iso(smile.expiry)}: {bfly}")
+            if len(surface.smiles) >= 2:
+                cal = check_calendar(surface.smiles)
+                if not cal.ok:
+                    raise ValueError(str(cal))
+        return surface
+
+    def _resolve_expiry(
+        self, expiry: ArrayLike | DateLike
+    ) -> tuple[tuple[int, ...], FloatArray, np.ndarray, FloatArray]:
+        """Map expiries to broadcastable seconds, times, segment indices, and fractions."""
+        exp_shape = np.shape(np.asarray(expiry, dtype=object))
+        when = as_datetime_array(expiry)
+        if np.any(np.isnat(when)):
+            raise ValueError("expiry must not contain missing dates (NaT).")
+        when_sec = when.astype("datetime64[s]").astype(np.int64)
+        node_secs = np.array(
+            [int(s.expiry.astype("datetime64[s]").astype(np.int64)) for s in self.smiles],
+            dtype=np.int64,
+        )
+        node_times = np.array([s.time for s in self.smiles], dtype=np.float64)
+
+        lo, hi = int(node_secs[0]), int(node_secs[-1])
+        bad_mask = (when_sec < lo) | (when_sec > hi)
+        if np.any(bad_mask):
+            bad_iso = iso(when[bad_mask][0])
+            raise ValueError(
+                f"Expiry {bad_iso} is outside the fitted expiries "
+                f"[{iso(self.smiles[0].expiry)}, {iso(self.smiles[-1].expiry)}]."
+            )
+
+        if len(self.smiles) == 1:
+            t_arr = np.full(when_sec.shape, node_times[0], dtype=np.float64).reshape(exp_shape)
+            idx = np.zeros(when_sec.shape, dtype=np.intp).reshape(exp_shape)
+            frac = np.zeros(when_sec.shape, dtype=np.float64).reshape(exp_shape)
+            return exp_shape, t_arr, idx, frac
+
+        idx_flat = np.clip(
+            np.searchsorted(node_secs, when_sec, side="right") - 1, 0, len(self.smiles) - 2
+        )
+        s0 = node_secs[idx_flat]
+        s1 = node_secs[idx_flat + 1]
+        frac_flat = (when_sec - s0) / (s1 - s0)
+        t_flat = node_times[idx_flat] + frac_flat * (
+            node_times[idx_flat + 1] - node_times[idx_flat]
+        )
+        return (
+            exp_shape,
+            t_flat.reshape(exp_shape),
+            idx_flat.reshape(exp_shape),
+            frac_flat.reshape(exp_shape),
+        )
+
+    def total_variance(self, strike: ArrayLike, expiry: ArrayLike | DateLike) -> FloatArray:
+        r"""Total implied variance :math:`w(K, t)` interpolated across fitted slices.
+
+        At any fitted expiry, returns that slice's exact SVI total variance. Between two
+        expiries, blends forward-normalized OTM Black call prices using Gatheral and
+        Jacquier's (2014) Lemma 5.1 mixing weight and inverts back to total variance.
+        Raises :class:`ValueError` for dates outside the fitted expiry range.
+        """
+        strike_arr = as_float_array(strike)
+        _, _, idx_arr, frac_arr = self._resolve_expiry(expiry)
+        k_b, idx_b, frac_b = np.broadcast_arrays(strike_arr, idx_arr, frac_arr)
+        out = np.full(k_b.shape, np.nan, dtype=np.float64)
+
+        if len(self.smiles) == 1:
+            smile = self.smiles[0]
+            valid = k_b > 0.0
+            with np.errstate(divide="ignore", invalid="ignore"):
+                out[valid] = smile.total_variance(k_b[valid])
+            return out
+
+        for seg in range(len(self.smiles) - 1):
+            mask = (idx_b == seg) & (k_b > 0.0)
+            if not np.any(mask):
+                continue
+            s1, s2 = self.smiles[seg], self.smiles[seg + 1]
+            strikes_seg = k_b[mask]
+            f_seg = frac_b[mask]
+
+            log_fwd = (1.0 - f_seg) * math.log(s1.forward) + f_seg * math.log(s2.forward)
+            fwd_seg = np.exp(log_fwd)
+            log_m = np.log(strikes_seg / fwd_seg)
+
+            w1 = s1.params.total_variance(log_m)
+            w2 = s2.params.total_variance(log_m)
+
+            on_left = f_seg == 0.0
+            on_right = f_seg == 1.0
+            interior = ~(on_left | on_right)
+
+            w_seg = np.empty_like(w1)
+            w_seg[on_left] = w1[on_left]
+            w_seg[on_right] = w2[on_right]
+            if np.any(interior):
+                th1 = float(s1.params.total_variance(0.0))
+                th2 = float(s2.params.total_variance(0.0))
+                th_t = th1 + f_seg[interior] * (th2 - th1)
+                alpha = _gatheral_jacquier_alpha(th1, th2, th_t)
+
+                # Work in OTM forward-normalized coordinates (-|k|); e^{k/2} cancels at fixed k
+                # and normalized intrinsic is identically zero on both sides.
+                x_otm = -np.abs(log_m[interior])
+                with np.errstate(invalid="ignore"):
+                    c1 = normalized_black(x_otm, np.sqrt(np.maximum(w1[interior], 0.0)))
+                    c2 = normalized_black(x_otm, np.sqrt(np.maximum(w2[interior], 0.0)))
+                    s_mix = normalized_implied_vol(alpha * c1 + (1.0 - alpha) * c2, x_otm)
+                w_seg[interior] = s_mix * s_mix
+
+            out[mask] = w_seg
+
+        return out
+
+    def vol(self, strike: ArrayLike, expiry: ArrayLike | DateLike) -> FloatArray:
+        """Interpolated implied volatility, broadcasting strikes against expiries."""
+        strike_arr = as_float_array(strike)
+        _, t_arr, _, _ = self._resolve_expiry(expiry)
+        w = self.total_variance(strike_arr, expiry)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return np.asarray(np.sqrt(w / t_arr), dtype=np.float64)
+
+    def __repr__(self) -> str:
+        n = len(self.smiles)
+        unit = "expiry" if n == 1 else "expiries"
+        if n == 1:
+            return f"SVISurface(1 expiry, {iso(self.smiles[0].expiry)})"
+        return (
+            f"SVISurface({n} {unit}, {iso(self.smiles[0].expiry)} to {iso(self.smiles[-1].expiry)})"
         )
 
 
