@@ -37,22 +37,15 @@ FONTS = ROOT / "assets" / "fonts"
 OUT = ROOT / "assets" / "readme"
 
 
-def latest_release() -> str:
-    """Major and minor of the newest release in the changelog, such as ``0.2``.
-
-    The banner names the edition people can install. Between releases the package's
-    own version is a development one (``0.3.0.dev0``), and the PyPI page and the
-    release notes load the banner from ``main``, so the changelog's newest released
-    heading is the edition to show.
-    """
-    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    found = re.search(r"^## (\d+)\.(\d+)\.\d+\s*$", changelog, re.MULTILINE)
+def edition() -> str:
+    """Major and minor of the package's version, such as ``0.3`` for ``0.3.0.dev0``."""
+    found = re.match(r"(\d+)\.(\d+)", vollum.__version__)
     if found is None:
-        raise SystemExit("CHANGELOG.md has no released version heading such as '## 0.2.0'.")
+        raise SystemExit(f"Can't read a version from {vollum.__version__!r}.")
     return f"{found[1]}.{found[2]}"
 
 
-EDITION = latest_release()
+EDITION = edition()
 
 SERIF = FONTS / "SourceSerif4-Semibold.ttf"
 SERIF_TEXT = FONTS / "SourceSerif4-Regular.ttf"

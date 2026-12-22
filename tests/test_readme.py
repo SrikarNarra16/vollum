@@ -9,6 +9,8 @@ from pathlib import Path
 
 import matplotlib as mpl
 
+import vollum
+
 README = Path(__file__).resolve().parents[1] / "README.md"
 BLOCK = re.compile(r"```python\n(.*?)```", re.DOTALL)
 
@@ -42,16 +44,14 @@ def test_readme_examples_run_and_print_what_they_promise() -> None:
     assert printed.getvalue().splitlines() == promised
 
 
-def test_readme_banner_shows_the_newest_release() -> None:
-    """The banner's edition follows the changelog; re-render the art when it changes."""
-    root = README.parent
-    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
-    newest = re.search(r"^## (\d+)\.(\d+)\.\d+\s*$", changelog, re.MULTILINE)
-    assert newest is not None
+def test_readme_banner_shows_the_package_version() -> None:
+    """The banner's edition is the version's major and minor; re-render when they change."""
+    version = re.match(r"(\d+)\.(\d+)", vollum.__version__)
+    assert version is not None
     for name in ("hero-light.svg", "hero-dark.svg"):
-        svg = (root / "assets" / "readme" / name).read_text(encoding="utf-8")
+        svg = (README.parent / "assets" / "readme" / name).read_text(encoding="utf-8")
         edition = re.search(r'<svg data-edition="([^"]+)"', svg)
         assert edition is not None, name
-        assert edition[1] == f"{newest[1]}.{newest[2]}", (
+        assert edition[1] == f"{version[1]}.{version[2]}", (
             f"{name} shows edition {edition[1]}; run scripts/render_readme_art.py"
         )
