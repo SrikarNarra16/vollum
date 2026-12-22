@@ -41,6 +41,12 @@ removed or renamed.
 - `Greeks` has four more fields, so code that builds a `Greeks` from seven
   positional arrays must pass all eleven. Reading Greeks from
   `black76_greeks()` and `black_scholes_greeks()` is unchanged.
+- Third-order Greeks (`speed`, `zomma`, `color`, `ultima`) in `Greeks`, `black76_greeks` and `black_scholes_greeks` (#8).
+- `JumpWingsSVI` parameterization and conversions to and from `RawSVI`.
+- `NaturalSVI` parameterization and exact conversions to and from `RawSVI`.
+- `check_parity` and `ParityReport` to report call–put pairs whose bid–ask parity band excludes `D(F - K)`.
+- Polars versions of the how-to examples.
+- A quickstart that uses Polars only.
 
 ## 0.1.0
 

@@ -42,7 +42,8 @@ how-to guides, the theory with its references, and every public function.
 - **Prices** for European calls and puts under Black–Scholes–Merton (spot, rate,
   dividend yield) and Black-76 (forward, discount factor), for any broadcastable
   array of inputs.
-- **Greeks** for both models: delta, gamma, vega, theta, rho, vanna and volga.
+- **Greeks** for both models: delta, gamma, vega, theta, rho, vanna, volga, speed,
+  zomma, color and ultima.
 - **Implied volatility** with Peter Jäckel's "Let's Be Rational": two
   Householder steps from a rational first guess. Every answer is then checked
   against its own price, and any point the check cannot certify is solved
