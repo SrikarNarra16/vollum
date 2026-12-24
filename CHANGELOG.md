@@ -16,6 +16,12 @@ removed or renamed.
 
 ### Added
 
+- `SABR` model with Hagan et al. (2002) Black-76 implied volatility (`SABR.vol`), parameter validation, and `to_dict`/`from_dict`.
+- `JumpWingsSVI` parameterization and conversions to and from `RawSVI`.
+- `NaturalSVI` parameterization and exact conversions to and from `RawSVI`.
+- `check_parity` and `ParityReport` to report call–put pairs whose bid–ask parity band excludes `D(F - K)`.
+- Polars versions of the how-to examples.
+- A quickstart that uses Polars only.
 - Third-order Greeks for both models: `speed`, `zomma`, `color` and `ultima`,
   as new fields of `Greeks`, checked against 50-digit references. `color` is
   gamma lost per year, the same sign convention as `theta`

@@ -25,6 +25,8 @@ source, it is listed here too.
   Finance*, 11(8), 1129–1132. <https://arxiv.org/abs/1002.3633>
 - Gatheral, J. and Jacquier, A. (2014). Arbitrage-free SVI volatility surfaces.
   *Quantitative Finance*, 14(1), 59–71. <https://doi.org/10.1080/14697688.2013.819986>
+- Hagan, P. S., Kumar, D., Lesniewski, A. S., and Woodward, D. E. (2002). Managing
+  smile risk. *Wilmott Magazine*, 2002(9), 84–108. <https://wilmott.com/?p=3482>
 - Huber, P. J. (1964). Robust estimation of a location parameter. *Annals of
   Mathematical Statistics*, 35(1), 73–101. <https://doi.org/10.1214/aoms/1177703732>
 - Jäckel, P. (2015). Let's be rational. *Wilmott*, 2015(75), 40–53.
@@ -34,6 +36,8 @@ source, it is listed here too.
   <https://doi.org/10.1111/j.0960-1627.2004.00200.x>
 - Merton, R. C. (1973). Theory of rational option pricing. *Bell Journal of Economics
   and Management Science*, 4(1), 141–183. <https://doi.org/10.2307/3003143>
+- Obłój, J. (2007). Fine-tune your smile: correction to Hagan et al.
+  <https://arxiv.org/abs/0708.0998>
 - Stoll, H. R. (1969). The relationship between put and call option prices. *Journal of
   Finance*, 24(5), 801–824. <https://doi.org/10.1111/j.1540-6261.1969.tb01694.x>
 - Zeliade Systems (2009). Quasi-explicit calibration of Gatheral's SVI model. Zeliade
