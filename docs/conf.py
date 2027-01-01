@@ -65,6 +65,7 @@ nitpick_ignore_regex = [
     ),
     (r"py:.*", r"(vollum\.)?_typing\..*"),
     (r"py:.*", r"Axes"),
+    (r"py:.*", r"Axes3D"),
     (r"py:.*", r"Figure"),
     (r"py:.*", r"IntoDataFrame.*|IntoFrame.*|nw\..*|narwhals\..*"),
     (r"py:class", r"Final"),
