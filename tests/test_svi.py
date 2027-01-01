@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 
@@ -511,6 +512,65 @@ def test_svi_surface_checks_calendar_and_rejects_out_of_range_expiries() -> None
     vol_grid = surface.vol(np.array([[95.0], [105.0]]), ["2027-03-19", "2027-06-17", "2027-09-15"])
     assert vol_grid.shape == (2, 3)
     assert np.all(np.isfinite(vol_grid))
+
+
+def test_svi_surface_with_one_slice_is_that_smile_at_its_expiry() -> None:
+    _, smiles = _make_ssvi_slices()
+    one = vl.SVISurface.from_smiles(smiles[:1])
+    assert repr(one) == "SVISurface(1 expiry, 2027-03-19)"
+
+    strikes = np.array([75.0, 90.0, 100.0, 115.0, 140.0])
+    np.testing.assert_allclose(
+        one.total_variance(strikes, smiles[0].expiry), smiles[0].total_variance(strikes), rtol=1e-15
+    )
+    np.testing.assert_allclose(
+        one.vol(strikes, smiles[0].expiry), smiles[0].vol(strikes), rtol=1e-15
+    )
+    # Strikes that are not positive have no variance; the rest keep their shape.
+    got = one.total_variance(np.array([[0.0], [-5.0], [100.0]]), [smiles[0].expiry])
+    assert got.shape == (3, 1)
+    assert np.isnan(got[0, 0])
+    assert np.isnan(got[1, 0])
+    assert np.isfinite(got[2, 0])
+    with pytest.raises(ValueError, match="outside the fitted expiries"):
+        one.vol(100.0, "2027-03-20")
+
+
+def test_svi_surface_repr_names_the_first_and_last_expiry() -> None:
+    _, smiles = _make_ssvi_slices()
+    surface = vl.SVISurface.from_smiles(smiles)
+    assert repr(surface) == "SVISurface(2 expiries, 2027-03-19 to 2027-09-15)"
+
+
+def test_svi_surface_refuses_slices_it_cannot_interpolate() -> None:
+    _, smiles = _make_ssvi_slices()
+    first = smiles[0]
+    with pytest.raises(ValueError, match="At least one SVISmile"):
+        vl.SVISurface(())
+    with pytest.raises(ValueError, match="positive time to expiry"):
+        vl.SVISurface((dataclasses.replace(first, time=0.0),))
+    with pytest.raises(ValueError, match="positive forward"):
+        vl.SVISurface((dataclasses.replace(first, forward=math.nan),))
+    with pytest.raises(ValueError, match="positive discount"):
+        vl.SVISurface((dataclasses.replace(first, discount=-1.0),))
+    with pytest.raises(ValueError, match="strictly increasing"):
+        vl.SVISurface((first, first))
+    # A later expiry with a shorter time to expiry is out of order too.
+    with pytest.raises(ValueError, match="strictly increasing"):
+        vl.SVISurface((first, dataclasses.replace(smiles[1], time=first.time / 2.0)))
+    with pytest.raises(ValueError, match="missing dates"):
+        vl.SVISurface.from_smiles(smiles).vol(100.0, np.datetime64("NaT", "s"))
+
+
+def test_svi_surface_from_smiles_refuses_a_butterfly_arbitrage() -> None:
+    _, smiles = _make_ssvi_slices()
+    # Wings steeper than two on the right: Durrleman's condition fails there.
+    steep = dataclasses.replace(
+        smiles[1], params=vl.RawSVI(a=0.01, b=1.5, rho=0.5, m=0.0, sigma=0.2)
+    )
+    with pytest.raises(ValueError, match="Butterfly arbitrage at expiry 2027-09-15"):
+        vl.SVISurface.from_smiles([smiles[0], steep])
+    assert len(vl.SVISurface.from_smiles([smiles[0], steep], check=False).smiles) == 2
 
 
 # --- Weight presets ---------------------------------------------------------------------
