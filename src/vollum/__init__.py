@@ -52,7 +52,15 @@ from vollum.iv import (
 )
 from vollum.sabr import SABR
 from vollum.ssvi import SSVI, HestonLikePhi, PowerLawPhi, SSVISurface, fit_ssvi
-from vollum.svi import JumpWingsSVI, NaturalSVI, RawSVI, SVISmile, SVISurface, fit_svi
+from vollum.svi import (
+    JumpWingsSVI,
+    NaturalSVI,
+    RawSVI,
+    SVISmile,
+    SVISurface,
+    fit_svi,
+    quote_weights,
+)
 
 __version__ = "0.3.0.dev0"
 
@@ -96,4 +104,5 @@ __all__ = [
     "normalized_black",
     "normalized_implied_vol",
     "normalized_vega",
+    "quote_weights",
 ]
