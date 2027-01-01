@@ -96,6 +96,32 @@ show(lambda dark: vollum.plot.density(surface.density("2027-06-18"), dark=dark))
 Each returns the Matplotlib `Axes` it drew on, so you can add to it, and each takes
 `title=` if the sentence it writes is not the one you want.
 
+## The whole surface at once
+
+{func}`~vollum.plot.heatmap` and {func}`~vollum.plot.surface3d` render an
+{class}`~vollum.SSVISurface` across log-moneyness and expiry using the ``vollum_surface``
+color ramp and percent ticks:
+
+```{code-cell} ipython3
+:tags: [remove-output]
+vollum.plot.heatmap(surface)
+```
+
+```{code-cell} ipython3
+:tags: [remove-input]
+show(lambda dark: vollum.plot.heatmap(surface, dark=dark))
+```
+
+```{code-cell} ipython3
+:tags: [remove-output]
+vollum.plot.surface3d(surface)
+```
+
+```{code-cell} ipython3
+:tags: [remove-input]
+show(lambda dark: vollum.plot.surface3d(surface, dark=dark))
+```
+
 ## By night
 
 Pass `dark=True` to any of them for the night palette, for dark slides and dark-mode

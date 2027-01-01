@@ -14,9 +14,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from vollum._dates import DateLike, as_datetime, iso, year_fraction
+from vollum._dates import DateLike, as_datetime, as_datetime_array, iso, year_fraction
 from vollum.arbitrage import check_calendar
-from vollum.plot._style import palette, style
+from vollum.plot._style import SURFACE_CMAP, palette, style
 from vollum.plot._tokens import SURFACE_RAMP
 from vollum.ssvi import SSVISurface
 from vollum.svi import RawSVI, SVISmile
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from matplotlib.axes import Axes
+    from mpl_toolkits.mplot3d.axes3d import Axes3D  # type: ignore[import-untyped]
 
     from vollum._typing import ArrayLike, FloatArray
     from vollum.arbitrage import CalendarReport
@@ -35,12 +36,13 @@ try:
     import matplotlib.pyplot as plt
     from matplotlib.colors import LinearSegmentedColormap, to_hex
     from matplotlib.ticker import FuncFormatter
+    from mpl_toolkits.mplot3d import Axes3D as _Axes3D  # type: ignore[import-untyped]
 except ImportError as exc:  # pragma: no cover - exercised only without the extra
     raise ImportError(
         'vollum.plot needs Matplotlib. Install it with: pip install "vollum[plot]"'
     ) from exc
 
-__all__ = ["density", "smile", "total_variance"]
+__all__ = ["density", "heatmap", "smile", "surface3d", "total_variance"]
 
 _LABEL_SIZE = 10.5
 _POINTS = 301
@@ -434,3 +436,193 @@ def _label_ends(ax: Axes, x: float, ends: list[tuple[float, str, str]]) -> None:
 def _short_day(when: np.datetime64) -> str:
     d = when.astype("datetime64[D]").item()
     return f"{d:%b} {d.year}"
+
+
+# --------------------------------------------------------------------------------------
+# Surface heatmap and 3D plot
+# --------------------------------------------------------------------------------------
+
+
+def _resolve_expiries(surface: SSVISurface, expiries: ArrayLike | None) -> FloatArray:
+    """Resolve optional date or year-fraction expiries into strictly positive year fractions."""
+    if expiries is None:
+        t0, t1 = float(surface.time[0]), float(surface.time[-1])
+        return np.linspace(t0, t1, 31) if t1 > t0 else np.array([t0], dtype=np.float64)
+    raw = np.asarray(expiries)
+    if raw.size == 0:
+        raise ValueError("expiries must not be empty.")
+    if raw.ndim > 1:
+        raise ValueError("expiries must be one-dimensional.")
+    if raw.dtype.kind == "b":
+        raise TypeError("expiries must be dates or year fractions, not booleans.")
+    if raw.dtype.kind in {"i", "u", "f"}:
+        t = np.asarray(raw, dtype=np.float64)
+    else:
+        when = as_datetime_array(expiries)
+        if np.any(np.isnat(when)):
+            raise ValueError("expiries must not contain missing dates (NaT).")
+        t = year_fraction(surface.valuation, when)
+    if not np.all(np.isfinite(t)) or np.any(t <= 0.0):
+        raise ValueError("Every expiry must be after the valuation time.")
+    return t
+
+
+def _surface_grid(
+    surface: SSVISurface,
+    moneyness: ArrayLike | None,
+    expiries: ArrayLike | None,
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """Resolve and validate ``(k, t, vol)`` grids over an :class:`~vollum.SSVISurface`."""
+    if not isinstance(surface, SSVISurface):
+        raise TypeError("heatmap() and surface3d() expect an SSVISurface.")
+
+    if moneyness is None:
+        width = math.sqrt(float(surface.theta.max()))
+        k = np.linspace(-3.0 * width, 2.0 * width, 41)
+    else:
+        k = np.asarray(moneyness, dtype=np.float64)
+        if k.ndim != 1 or k.size == 0 or not np.all(np.isfinite(k)):
+            raise ValueError("moneyness must be a non-empty 1D array of finite floats.")
+
+    t = _resolve_expiries(surface, expiries)
+    _, _, theta = surface._at_time(t)
+    w = surface.params.total_variance(k[None, :], theta[:, None])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        vol = np.asarray(np.sqrt(w / t[:, None]), dtype=np.float64)
+    if not np.all(np.isfinite(vol)):
+        raise ValueError("Surface implied volatility is undefined on the requested grid.")
+    return k, t, vol
+
+
+def _surface_title(vol: FloatArray, k: FloatArray, t: FloatArray) -> str:
+    lo_pct = 100.0 * float(vol.min())
+    hi_pct = 100.0 * float(vol.max())
+    i_max, j_max = np.unravel_index(int(np.argmax(vol)), vol.shape)
+    return (
+        f"Implied volatility ranges from {lo_pct:.1f}% to {hi_pct:.1f}%, "
+        f"peaking at k = {float(k[j_max]):+.2f} and {float(t[i_max]):.2f}y"
+    )
+
+
+def heatmap(
+    surface: SSVISurface,
+    *,
+    moneyness: ArrayLike | None = None,
+    expiries: ArrayLike | None = None,
+    ax: Axes | None = None,
+    dark: bool = False,
+    title: str | None = None,
+) -> Axes:
+    r"""Draw a heatmap of implied volatility over log-moneyness and expiry.
+
+    Args:
+        surface: Fitted volatility surface from :func:`vollum.fit_ssvi`.
+        moneyness: One-dimensional log-moneyness grid :math:`k = \ln(K/F)`,
+            dimensionless. Defaults to ``[-3*sigma_max*sqrt(T), 2*sigma_max*sqrt(T)]``.
+        expiries: Expiries as dates or ACT/365 Fixed year fractions (in years,
+            strictly positive). Defaults from the first to the last fitted expiry.
+        ax: Matplotlib axes to draw on. Defaults to a new figure.
+        dark: Use the night palette.
+        title: Chart title. Defaults to a sentence summarizing the range and peak of the
+            plotted surface.
+
+    Returns:
+        The axes containing the heatmap.
+
+    Raises:
+        TypeError: if ``surface`` is not an :class:`~vollum.SSVISurface`.
+        ValueError: if ``moneyness`` or ``expiries`` is empty, or if any expiry is at or
+            before the valuation time.
+    """
+    k, t, vol = _surface_grid(surface, moneyness, expiries)
+    c = palette(dark=dark)
+    with style(dark=dark):
+        ax = _axes(ax)
+        mesh = ax.pcolormesh(k, t, vol, cmap=SURFACE_CMAP, shading="nearest")
+        ax.invert_yaxis()
+        cbar = ax.figure.colorbar(mesh, ax=ax, pad=0.03)
+        cbar.ax.yaxis.set_major_formatter(FuncFormatter(_percent))
+        cbar.set_label("Implied volatility", color=c["muted"])
+        cbar.outline.set_edgecolor(c["rule"])
+        cbar.ax.tick_params(colors=c["muted"])
+        ax.grid(visible=False)
+        ax.set_xlabel("Log-moneyness, ln(K / F)")
+        ax.set_ylabel("Years to expiry")
+        ax.set_title(_surface_title(vol, k, t) if title is None else title, loc="left")
+    return ax
+
+
+def surface3d(
+    surface: SSVISurface,
+    *,
+    moneyness: ArrayLike | None = None,
+    expiries: ArrayLike | None = None,
+    ax: Axes3D | None = None,
+    dark: bool = False,
+    title: str | None = None,
+) -> Axes3D:
+    r"""Draw a 3D implied volatility surface over log-moneyness and expiry.
+
+    Args:
+        surface: Fitted volatility surface from :func:`vollum.fit_ssvi`.
+        moneyness: One-dimensional log-moneyness grid :math:`k = \ln(K/F)`,
+            dimensionless (at least two points).
+        expiries: Expiries as dates or ACT/365 Fixed year fractions (in years,
+            strictly positive; at least two points). Defaults from the first to the last
+            fitted expiry.
+        ax: Matplotlib 3D axes (``projection="3d"``) to draw on. Defaults to a new figure.
+        dark: Use the night palette.
+        title: Chart title. Defaults to a sentence summarizing the range and peak of the
+            plotted surface.
+
+    Returns:
+        The 3D axes containing the surface plot.
+
+    Raises:
+        TypeError: if ``surface`` is not an :class:`~vollum.SSVISurface`.
+        ValueError: if a grid is empty or has fewer than two points along either axis,
+            any expiry is at or before the valuation time, or ``ax`` is not 3D axes.
+    """
+    k, t, vol = _surface_grid(surface, moneyness, expiries)
+    if k.size < 2 or t.size < 2:
+        raise ValueError(
+            "surface3d() requires at least 2 points along both moneyness and expiries."
+        )
+    if ax is not None and not isinstance(ax, _Axes3D):
+        raise ValueError("surface3d() requires 3D axes created with projection='3d'.")
+
+    c = palette(dark=dark)
+    k_grid, t_grid = np.meshgrid(k, t)
+    with style(dark=dark):
+        if ax is None:
+            _, created = plt.subplots(subplot_kw={"projection": "3d"})
+            if not isinstance(created, _Axes3D):  # pragma: no cover - defensive
+                raise TypeError("Expected 3D axes.")
+            ax3d: Axes3D = created
+        else:
+            ax3d = ax
+        surf = ax3d.plot_surface(
+            k_grid,
+            t_grid,
+            vol,
+            cmap=SURFACE_CMAP,
+            edgecolor=c["rule"],
+            linewidth=0.35,
+            antialiased=True,
+        )
+        cbar = ax3d.figure.colorbar(surf, ax=ax3d, pad=0.08, shrink=0.72)
+        cbar.ax.yaxis.set_major_formatter(FuncFormatter(_percent))
+        cbar.set_label("Implied volatility", color=c["muted"])
+        cbar.outline.set_edgecolor(c["rule"])
+        cbar.ax.tick_params(colors=c["muted"])
+
+        for axis in (ax3d.xaxis, ax3d.yaxis, ax3d.zaxis):
+            axis.pane.set_facecolor(c["paper"])
+            axis.pane.set_edgecolor(c["rule"])
+        ax3d.zaxis.set_major_formatter(FuncFormatter(_percent))
+        ax3d.set_xlabel("Log-moneyness, ln(K / F)")
+        ax3d.set_ylabel("Years to expiry")
+        ax3d.set_zlabel("Implied volatility")
+        ax3d.view_init(elev=26, azim=-128)
+        ax3d.set_title(_surface_title(vol, k, t) if title is None else title, loc="left")
+    return ax3d
