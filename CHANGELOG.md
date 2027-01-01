@@ -6,6 +6,12 @@ Every change a user could notice is listed here. The format follows
 
 ## Unreleased
 
+### Added
+
+- `SABR`, Hagan et al.'s (2002) Black-76 implied volatility for the SABR model,
+  with parameter checks and `to_dict`/`from_dict`
+  ([#43](https://github.com/SrikarNarra16/vollum/pull/43)).
+
 ## 0.2.0
 
 Two more ways to write an SVI smile, a put–call parity check for raw chains,
@@ -16,12 +22,6 @@ removed or renamed.
 
 ### Added
 
-- `SABR` model with Hagan et al. (2002) Black-76 implied volatility (`SABR.vol`), parameter validation, and `to_dict`/`from_dict`.
-- `JumpWingsSVI` parameterization and conversions to and from `RawSVI`.
-- `NaturalSVI` parameterization and exact conversions to and from `RawSVI`.
-- `check_parity` and `ParityReport` to report call–put pairs whose bid–ask parity band excludes `D(F - K)`.
-- Polars versions of the how-to examples.
-- A quickstart that uses Polars only.
 - Third-order Greeks for both models: `speed`, `zomma`, `color` and `ultima`,
   as new fields of `Greeks`, checked against 50-digit references. `color` is
   gamma lost per year, the same sign convention as `theta`
