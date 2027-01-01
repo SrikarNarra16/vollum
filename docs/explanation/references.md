@@ -12,6 +12,9 @@ source, it is listed here too.
   <https://doi.org/10.1086/296025>
 - Cboe Global Markets. *Cboe Volatility Index: VIX white paper*. The VIX calculation's
   forward from put–call parity at a single strike.
+- Christoffersen, P. and Jacobs, K. (2004). The importance of the loss function in
+  option valuation. *Journal of Financial Economics*, 72(2), 291–318.
+  <https://doi.org/10.1016/j.jfineco.2003.02.001>
 - Delbourgo, R. and Gregory, J. A. (1985). Shape preserving piecewise rational
   interpolation. *SIAM Journal on Scientific and Statistical Computing*, 6(4), 967–976.
   <https://doi.org/10.1137/0906065>
