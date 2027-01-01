@@ -833,8 +833,13 @@ def quote_weights(vols: ImpliedVols, by: WeightPreset) -> FloatArray:
     - ``"spread"``: :math:`1 / \max(\text{ask\_vol}_i - \text{bid\_vol}_i,\;
       \text{MIN\_SPREAD\_WIDTH})^2`, scaling each residual by its own bid–ask width.
       Where ``bid_vol`` is ``NaN``, the width falls back to twice the distance from the
-      mid vol to the ask vol, ``2 * (ask_vol - vol)``. Widths are floored at
-      :data:`MIN_SPREAD_WIDTH` (1e-4) so locked quotes cannot dominate the fit.
+      mid vol to the ask vol, ``2 * (ask_vol - vol)``, and where ``ask_vol`` is ``NaN``,
+      to ``2 * (vol - bid_vol)``. A quote with neither has no width, so its weight is
+      ``NaN``. Widths are floored at :data:`MIN_SPREAD_WIDTH` (1e-4) so locked quotes
+      cannot dominate the fit.
+
+    Both fits leave out any quote whose weight is ``NaN``, zero or infinite, just as they
+    leave out a quote with no implied volatility.
 
     Args:
         vols: Implied volatilities returned by :func:`~vollum.implied_vol`.
@@ -863,7 +868,11 @@ def quote_weights(vols: ImpliedVols, by: WeightPreset) -> FloatArray:
             width = np.where(
                 np.isnan(vols.bid_vol),
                 2.0 * (vols.ask_vol - vols.vol),
-                vols.ask_vol - vols.bid_vol,
+                np.where(
+                    np.isnan(vols.ask_vol),
+                    2.0 * (vols.vol - vols.bid_vol),
+                    vols.ask_vol - vols.bid_vol,
+                ),
             )
             floored = np.maximum(width, MIN_SPREAD_WIDTH)
             return np.asarray(1.0 / (floored * floored), dtype=np.float64)
@@ -885,7 +894,8 @@ def fit_svi(
         weights: Relative importance of each quote, aligned with ``vols`` (one entry
             per quote across all expiries), or one of the presets ``"equal"``,
             ``"vega"``, or ``"spread"`` from :func:`quote_weights`. ``None`` (the
-            default) weights all quotes equally in implied volatility.
+            default) weights all quotes equally in implied volatility. A quote whose
+            weight is ``NaN``, zero or infinite is left out of the fit.
 
     Returns:
         An :class:`SVISmile`.

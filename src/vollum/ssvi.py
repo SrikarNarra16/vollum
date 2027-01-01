@@ -631,7 +631,8 @@ def fit_ssvi(
         weights: Relative importance of each quote, aligned with ``vols`` (one entry
             per quote across all expiries), or one of ``"equal"``, ``"vega"``, or
             ``"spread"`` from :func:`~vollum.quote_weights`. ``None`` (the default)
-            weights all quotes equally in implied volatility.
+            weights all quotes equally in implied volatility. A quote whose weight is
+            ``NaN``, zero or infinite is left out of the fit.
 
     Returns:
         An :class:`SSVISurface`, free of static arbitrage by construction. See the
