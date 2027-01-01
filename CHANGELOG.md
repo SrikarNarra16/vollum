@@ -8,6 +8,7 @@ Every change a user could notice is listed here. The format follows
 
 ### Added
 
+- `SVISurface`, arbitrage-free interpolation in time between fitted SVI slices by the call-price mixing of Gatheral and Jacquier (2014), section 5.3 ([#44](https://github.com/SrikarNarra16/vollum/pull/44)).
 - `heatmap()` and `surface3d()` in `vollum.plot`, drawing an SSVI surface in the house style ([#46](https://github.com/SrikarNarra16/vollum/pull/46)).
 - `SABR`, Hagan et al.'s (2002) Black-76 implied volatility for the SABR model,
   with parameter checks and `to_dict`/`from_dict`

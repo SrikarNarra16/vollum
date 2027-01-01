@@ -185,9 +185,31 @@ nothing about how the smiles relate, and two smiles that each pass can still cro
 that a longer option is worth less than a shorter one. That is calendar arbitrage, and
 [SSVI](ssvi.md) is built to rule it out.
 
+## Between expiries
+
+When per-expiry SVI fits pass both butterfly checks and {func}`~vollum.check_calendar`,
+{class}`~vollum.SVISurface` interpolates between consecutive slices without introducing
+arbitrage using Lemma 5.1 of Gatheral and Jacquier (2014, section 5.3). Rather than
+blending total variance directly — which can break convexity in strike — it blends the
+two slices' normalized Black call prices at the same log-moneyness using the weight
+
+$$
+\alpha_t = \frac{\sqrt{\theta_2} - \sqrt{\theta_t}}{\sqrt{\theta_2} - \sqrt{\theta_1}},
+\qquad
+\theta_t = \theta_1 + \frac{t - t_1}{t_2 - t_1}(\theta_2 - \theta_1),
+$$
+
+and inverts the mixed call price back to total variance via
+{func}`~vollum.normalized_implied_vol`. By contrast, {class}`~vollum.SSVISurface`
+evaluates one parametric smile at {math}`\theta_t` linearly interpolated in time; call-price
+mixing lets independent per-expiry SVI smiles agree with the market at every node while
+keeping intermediate dates arbitrage-free.
+
 ## In Vollum
 
 - {func}`~vollum.fit_svi` fits one expiry and returns an {class}`~vollum.SVISmile`.
+- {class}`~vollum.SVISurface` interpolates arbitrage-free between fitted {class}`~vollum.SVISmile`
+  slices using Gatheral and Jacquier's (2014) Lemma 5.1.
 - {class}`~vollum.RawSVI` is the parameterization on its own: total variance,
   derivatives, {math}`g`, and the butterfly check.
 - {class}`~vollum.JumpWingsSVI` converts between raw SVI and annualized ATM variance
