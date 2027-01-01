@@ -12,7 +12,7 @@ kernelspec:
 from vollum_docs_charts import show
 ```
 
-`vollum.plot` draws three charts ready made, and gives you the style they use for any
+`vollum.plot` draws five charts ready made, and gives you the style they use for any
 chart of your own. It needs the plot extra:
 
 ```console
@@ -24,7 +24,7 @@ series are labeled where they end rather than in a legend box, the model is oxbl
 the market ink, one brass point marks the thing to look at, and red appears only for a
 failure, with a label that says so.
 
-## The three ready-made charts
+## Smile, total variance and density
 
 ```{code-cell} ipython3
 import vollum as vl

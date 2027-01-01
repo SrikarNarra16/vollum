@@ -205,6 +205,14 @@ evaluates one parametric smile at {math}`\theta_t` linearly interpolated in time
 mixing lets independent per-expiry SVI smiles agree with the market at every node while
 keeping intermediate dates arbitrage-free.
 
+The mixing needs slices that are already free of arbitrage, and smiles fitted one expiry
+at a time often are not: far in the wings, where there are few quotes, a later smile can
+dip below an earlier one. Two of the five neighboring pairs in the sample chain do, above
+about $k = 0.53$ and $k = 1.14$. {meth}`~vollum.SVISurface.from_smiles` then raises and
+names the pairs, rather than interpolating across them. {func}`~vollum.fit_ssvi` fits all
+expiries together and cannot produce such a crossing, so it is the better start when the
+wings matter.
+
 ## In Vollum
 
 - {func}`~vollum.fit_svi` fits one expiry and returns an {class}`~vollum.SVISmile`.
