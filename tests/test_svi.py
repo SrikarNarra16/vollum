@@ -607,6 +607,11 @@ def test_quote_weights_formulas_nan_bid_floor_and_errors() -> None:
     ask[0] = mid[0] + 0.005
     bid[1] = mid[1] - 1e-6
     ask[1] = mid[1] + 1e-6
+    # Quote 2 has no ask vol, and quote 3 has neither a bid nor an ask vol.
+    bid[2] = mid[2] - 0.004
+    ask[2] = math.nan
+    bid[3] = math.nan
+    ask[3] = math.nan
     tweaked = vl.ImpliedVols(
         vols.valuation,
         vols.expiry,
@@ -624,8 +629,22 @@ def test_quote_weights_formulas_nan_bid_floor_and_errors() -> None:
     assert spread_w[0] == pytest.approx(want_0, rel=1e-14)
     # Locked quote hits MIN_SPREAD_WIDTH = 1e-4 -> weight = 1e8.
     assert spread_w[1] == pytest.approx(1.0 / (1e-4) ** 2, rel=1e-14)
-    expected_rest = 1.0 / (ask[2:] - bid[2:]) ** 2
-    np.testing.assert_allclose(spread_w[2:], expected_rest, rtol=1e-14)
+    assert spread_w[2] == pytest.approx(1.0 / (2.0 * (mid[2] - bid[2])) ** 2, rel=1e-14)
+    assert math.isnan(spread_w[3])
+    expected_rest = 1.0 / (ask[4:] - bid[4:]) ** 2
+    np.testing.assert_allclose(spread_w[4:], expected_rest, rtol=1e-14)
+
+    # A NaN weight leaves its quote out of both fits, exactly as if it were not there.
+    expiry = tweaked.expiry[3]
+    keep = np.ones(len(tweaked), dtype=bool)
+    keep[3] = False
+    by_preset = vl.fit_svi(tweaked, expiry, weights="spread")
+    by_array = vl.fit_svi(tweaked, expiry, weights=np.where(keep, spread_w, 0.0))
+    assert by_preset.params == by_array.params
+    assert by_preset.n_quotes == by_array.n_quotes
+    surface_preset = vl.fit_ssvi(tweaked, weights="spread")
+    surface_array = vl.fit_ssvi(tweaked, weights=np.where(keep, spread_w, 0.0))
+    assert surface_preset.params == surface_array.params
 
     with pytest.raises(ValueError, match=r"equal.*vega.*spread"):
         vl.quote_weights(vols, "bad")  # type: ignore[arg-type]
