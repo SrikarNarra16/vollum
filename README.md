@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-4A0F1D?style=flat-square&labelColor=16131A)](https://github.com/SrikarNarra16/vollum/blob/main/LICENSE)
 [![Types](https://img.shields.io/badge/types-mypy%20strict-4A0F1D?style=flat-square&labelColor=16131A)](https://github.com/SrikarNarra16/vollum/blob/main/pyproject.toml)
 [![Lint](https://img.shields.io/badge/lint-ruff-4A0F1D?style=flat-square&labelColor=16131A)](https://github.com/SrikarNarra16/vollum/blob/main/pyproject.toml)
-[![Docs](https://img.shields.io/badge/docs-srikarnarra16.github.io-4A0F1D?style=flat-square&labelColor=16131A)](https://srikarnarra16.github.io/vollum/)
+[![Docs](https://img.shields.io/badge/docs-srikarnarra16.github.io-4A0F1D?style=flat-square&labelColor=16131A)](https://srikarnarra16.github.io/vollum/docs/)
 [![Status](https://img.shields.io/badge/status-alpha-B89155?style=flat-square&labelColor=16131A)](https://github.com/SrikarNarra16/vollum/blob/main/CHANGELOG.md)
 
 Vollum turns a raw option chain into an implied-volatility surface that is free
@@ -24,8 +24,10 @@ charts. It is alpha software, so names may still change before 1.0; every
 change is listed in the [changelog](https://github.com/SrikarNarra16/vollum/blob/main/CHANGELOG.md).
 See the [roadmap](#roadmap).
 
-The [documentation](https://srikarnarra16.github.io/vollum/) has a tutorial,
-how-to guides, the theory with its references, and every public function.
+The [documentation](https://srikarnarra16.github.io/vollum/docs/) has a tutorial,
+how-to guides, the theory with its references, and every public function. The
+[website](https://srikarnarra16.github.io/vollum/) shows the sample chain's fit
+working in your browser.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-dark.svg">

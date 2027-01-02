@@ -1,11 +1,13 @@
 name: Docs
 
 # Builds the documentation on every pull request, with warnings as errors and
-# every notebook and code cell run, and keeps the built site as an artifact to
-# download and preview. On main, after a push or a manual run (Actions, then
-# Docs, then Run workflow), it also deploys the site to GitHub Pages, once Pages
-# is turned on with GitHub Actions as its source; until then the deploy step is
-# skipped with a note.
+# every notebook and code cell run, then puts it together with the website in
+# site/ (scripts/build_site.py): the website is the front page, the docs live
+# under docs/, and every old top-level docs address redirects to its new one.
+# The assembled site is kept as an artifact to download and preview. On main,
+# after a push or a manual run (Actions, then Docs, then Run workflow), it also
+# deploys the site to GitHub Pages, once Pages is turned on with GitHub Actions
+# as its source; until then the deploy step is skipped with a note.
 
 on:
   push:
@@ -34,17 +36,19 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --group docs
       - run: uv run --no-sync sphinx-build -W --keep-going -n -b html docs docs/_build/html
+      - name: Put the website and the docs together
+        run: uv run --no-sync python scripts/build_site.py docs/_build/html _site
       - name: Keep the built site for preview
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: docs-html
-          path: docs/_build/html/
+          name: site-html
+          path: _site/
           retention-days: 14
       - name: Package the site for Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: docs/_build/html/
+          path: _site/
 
   pages:
     name: Check that Pages is on
