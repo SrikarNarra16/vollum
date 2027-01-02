@@ -4,6 +4,16 @@ Every change a user could notice is listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Vollum uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html) from 1.0 onward.
 
+## Unreleased
+
+Work toward 0.4.
+
+### Added
+
+- `fit_sabr()` and `SABRSmile`, which fit SABR's α, ρ and ν to one expiry with β
+  fixed, keeping the at-the-money quote exact by West's (2005) cubic for α
+  ([#20](https://github.com/SrikarNarra16/vollum/issues/20)).
+
 ## 0.3.0
 
 The first model beyond SVI, surfaces built from SVI slices, a choice of weights

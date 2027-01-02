@@ -15,7 +15,8 @@ Version 0.3 covers the whole road from a raw option chain to a checked surface:
 - An SSVI surface fitted across every expiry at once, free of static arbitrage by
   construction, with a calendar arbitrage check between expiries.
 - The risk-neutral density at any expiry, exactly from the smile's derivatives.
-- SABR implied volatility by Hagan et al.'s formula.
+- SABR implied volatility by Hagan et al.'s formula, and a fit to one expiry with the
+  backbone exponent beta fixed.
 - A sample chain to try it all on (:mod:`vollum.data`) and plots in the house style
   (:mod:`vollum.plot`, with the ``plot`` extra).
 
@@ -53,7 +54,7 @@ from vollum.iv import (
     implied_vol_black_scholes,
     normalized_implied_vol,
 )
-from vollum.sabr import SABR
+from vollum.sabr import SABR, SABRSmile, fit_sabr
 from vollum.ssvi import SSVI, HestonLikePhi, PowerLawPhi, SSVISurface, fit_ssvi
 from vollum.svi import (
     JumpWingsSVI,
@@ -86,6 +87,7 @@ __all__ = [
     "ParityReport",
     "PowerLawPhi",
     "RawSVI",
+    "SABRSmile",
     "SSVISurface",
     "SVISmile",
     "SVISurface",
@@ -98,6 +100,7 @@ __all__ = [
     "check_calendar",
     "check_parity",
     "durrleman_g",
+    "fit_sabr",
     "fit_ssvi",
     "fit_svi",
     "forwards",
