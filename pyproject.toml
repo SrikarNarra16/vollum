@@ -40,8 +40,8 @@ classifiers = [
 plot = ["matplotlib>=3.10"]
 
 [project.urls]
-Homepage = "https://github.com/SrikarNarra16/vollum"
-Documentation = "https://srikarnarra16.github.io/vollum/"
+Homepage = "https://srikarnarra16.github.io/vollum/"
+Documentation = "https://srikarnarra16.github.io/vollum/docs/"
 Source = "https://github.com/SrikarNarra16/vollum"
 Issues = "https://github.com/SrikarNarra16/vollum/issues"
 Changelog = "https://github.com/SrikarNarra16/vollum/blob/main/CHANGELOG.md"

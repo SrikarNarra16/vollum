@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vollum</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Vollum turns a raw option chain into an implied-volatility surface that is free of static arbitrage, checks any surface you give it, and draws the result in a style fit for a research note.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#4A0F1D">
+<link rel="canonical" href="https://srikarnarra16.github.io/vollum/">
+<meta property="og:title" content="Vollum: volatility surfaces you can trust">
+<meta property="og:description" content="An open-source Python library that turns a raw option chain into an arbitrage-free implied volatility surface.">
+<meta property="og:image" content="https://srikarnarra16.github.io/vollum/assets/social-preview.png">
+<meta property="og:url" content="https://srikarnarra16.github.io/vollum/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/SourceSerif4-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/SourceSerif4Subhead-Semibold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<div class="mast bar-wrap">
+    <div class="wrap bar">
+      <a class="mark" href="#top" aria-label="Vollum, top of the page">Vollum<span>0.3.0</span></a>
+      <nav aria-label="Sections">
+        <ul>
+          <li><a href="#pipeline">Pipeline</a></li>
+          <li><a href="#explore">Explore</a></li>
+          <li><a href="#models">Models</a></li>
+          <li><a href="#checks">Checks</a></li>
+          <li><a href="#accuracy">Accuracy</a></li>
+          <li><a href="#start">Quickstart</a></li>
+          <li><a href="#roadmap">Roadmap</a></li>
+          <li><a href="#contribute">Contribute</a></li>
+          <li><a href="docs/index.html">Docs</a></li>
+        </ul>
+      </nav>
+      <a class="gh" href="https://github.com/SrikarNarra16/vollum" aria-label="Vollum on GitHub" title="Source on GitHub">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>
+      </a>
+    </div>
+</div>
+
+<header class="mast">
+  <canvas id="field" aria-hidden="true"></canvas>
+  <div class="wrap cover" id="top">
+    <div>
+      <p class="kicker">Arbitrage-free implied volatility for Python</p>
+      <h1>Volatility surfaces you can trust</h1>
+      <p class="stand">Vollum turns a raw option chain into an implied-volatility surface that is free of static arbitrage, checks any surface you give it, and draws the result in a style fit for a research note.</p>
+      <div class="acts">
+        <a class="button" href="docs/getting-started/quickstart.html">Start with the quickstart</a>
+        <a class="ghost" href="https://github.com/SrikarNarra16/vollum">Source on GitHub</a>
+      </div>
+      <div class="install">
+        <code id="pip">pip install vollum</code>
+        <button type="button" class="copy-inline" data-copy="pip install vollum" aria-label="Copy the install command">Copy</button>
+      </div>
+      <ul class="badges">
+        <li><b>BSD 3-Clause</b> licence</li>
+        <li>Python <b>3.12 to 3.14</b></li>
+        <li>Typed, <b>mypy strict</b></li>
+        <li>Tested on <b>Linux, macOS, Windows</b></li>
+      </ul>
+    </div>
+    <figure class="hero" style="margin:0">
+      <svg id="hero" viewBox="0 0 560 400" role="img" aria-label="Six implied volatility smiles from Vollum's SSVI fit to its sample chain, one per expiry, each skewed down to the right, the shortest expiry steepest."></svg>
+      <figcaption>The six smiles of one SSVI fit to Vollum's sample chain, implied vol against log-moneyness, the shortest expiry brightest. Brass marks its at-the-money vol. Point at a smile to read it.</figcaption>
+    </figure>
+  </div>
+  <div class="tape" aria-label="The six expiries of the sample fit: forward and at-the-money vol">
+    <div class="tape-track" id="tape"></div>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap">
+    <div class="figs">
+      <div><strong class="num">14.3 ms</strong><span>to find the implied vol of 10,000 options in one call</span></div>
+      <div><strong class="num">1e&#8722;12</strong><span>largest relative error allowed from price to vol and back</span></div>
+      <div><strong class="num">18.5 ms</strong><span>from the sample chain's raw quotes to a fitted surface</span></div>
+      <div><strong class="num">0.16</strong><span>vol points, the SSVI fit's rms error on 289 quotes</span></div>
+    </div>
+    <p class="note">Timings from the <a href="docs/benchmarks.html">benchmarks page</a>: Vollum 0.1.0 on a 4-core Intel Xeon, 14 December 2026. The tolerance is what the test suite checks on every commit.</p>
+  </div>
+
+  <section class="band tint" id="pipeline" aria-labelledby="pipeline-h">
+    <div class="wrap">
+      <p class="kicker">The pipeline</p>
+      <h2 id="pipeline-h">From a raw chain to a surface in seven steps</h2>
+      <p class="lead">Each step is one call that returns a typed record you can inspect. Nothing is dropped, guessed or smoothed without a report saying so.</p>
+      <div class="art">
+        <img class="day" src="assets/art/pipeline-light.svg" width="1280" height="300" alt="Seven steps from quotes to a surface, all built and tested: quotes, cleaning, forwards, implied volatility, the SVI and SSVI fits, the arbitrage checks, and density and charts.">
+        <img class="night" src="assets/art/pipeline-dark.svg" width="1280" height="300" alt="Seven steps from quotes to a surface, all built and tested: quotes, cleaning, forwards, implied volatility, the SVI and SSVI fits, the arbitrage checks, and density and charts.">
+      </div>
+      <ol class="steps">
+        <li><b>Quotes</b><code>OptionChain</code><p>Read from pandas, Polars or PyArrow through Narwhals, or built from plain arrays.</p></li>
+        <li><b>Cleaning</b><code>chain.clean()</code><p>Drops crossed, unbid, expired, stale and duplicate quotes, and reports every row it dropped and why.</p></li>
+        <li><b>Forwards</b><code>vl.forwards(chain)</code><p>Forward and discount factor per expiry from put–call parity, by Huber regression scaled by each pair's bid–ask band.</p></li>
+        <li><b>Implied vol</b><code>vl.implied_vol(chain, curve)</code><p>Jäckel's "Let's Be Rational", every answer checked against its own price, with bid, mid and ask vols.</p></li>
+        <li><b>Fit</b><code>vl.fit_svi · vl.fit_ssvi</code><p>Raw SVI one expiry at a time, or SSVI across every expiry at once, with equal, vega or spread weights.</p></li>
+        <li><b>Check</b><code>surface.check_arbitrage()</code><p>Butterfly arbitrage by Durrleman's condition and calendar arbitrage between expiries, found to the strike.</p></li>
+        <li><b>Use</b><code>surface.density() · vollum.plot</code><p>Vols at any strike and date, the risk-neutral density, and charts in the house style by day and by night.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" id="explore" aria-labelledby="explore-h">
+    <div class="wrap">
+      <p class="kicker">Try it</p>
+      <h2 id="explore-h">One fit, six expiries, every quote within half a vol point</h2>
+      <p class="lead">Vollum ships a synthetic chain of 691 index option quotes. Cleaning keeps 634, and the 289 out-of-the-money quotes go into a single SSVI fit. Pick an expiry to see its smile against the market and the distribution it implies.</p>
+
+      <ul class="picker" id="picker" aria-label="Expiry"></ul>
+
+      <div class="explore">
+        <figure class="chart">
+          <h3 id="smile-title">The fit against its quotes</h3>
+          <svg id="smile" height="380" role="img" aria-labelledby="smile-title"></svg>
+          <figcaption>Dots are mid quotes turned into implied vol; the line is the SSVI fit. The dashed line is the forward.</figcaption>
+        </figure>
+        <figure class="chart">
+          <h3 id="dens-title">The distribution it implies</h3>
+          <svg id="dens" height="380" role="img" aria-labelledby="dens-title"></svg>
+          <figcaption>Risk-neutral density by Breeden and Litzenberger, from the smile's own derivatives. Brass shades the middle 80%.</figcaption>
+        </figure>
+      </div>
+
+      <dl class="stats" id="stats">
+        <div><dt>Years to expiry</dt><dd id="s-t">0.171</dd></div>
+        <div><dt>Forward</dt><dd id="s-f">4,833.09</dd></div>
+        <div><dt>At-the-money vol</dt><dd id="s-atm">18.85%</dd></div>
+        <div><dt>Fit error, rms</dt><dd id="s-rms">0.13</dd></div>
+        <div><dt>Fit error, worst</dt><dd id="s-worst">0.36</dd></div>
+      </dl>
+
+      <div class="heat-wrap">
+        <figure class="chart surf-fig">
+          <h3>The same surface in three dimensions</h3>
+          <canvas id="surf" tabindex="0" role="img" aria-label="The fitted SSVI surface in 3D: implied vol rises toward low strikes and is steepest at the shortest expiry. Drag or use the arrow keys to turn it."></canvas>
+          <figcaption>Strike as a share of the forward runs across, from 70% to 115%; time to expiry runs back, from 19 February to 17 December 2027. Height and colour are implied vol, <span id="surf-range">13% to 38%</span>; dark lines are the six fitted expiries. Drag it, or use the arrow keys, to turn it. <code>vollum.plot.surface3d(surface)</code> draws it in Matplotlib.</figcaption>
+        </figure>
+      </div>
+
+      <div class="heat-wrap">
+        <figure class="chart">
+          <h3 id="heat-title">Implied vol is highest in the low-strike wing of the first expiry</h3>
+          <div class="heat"><svg id="heat" height="360" role="img" aria-labelledby="heat-title"></svg></div>
+          <figcaption>The whole fitted surface: implied vol by strike, as a share of the forward, and by time to expiry, with θ interpolated linearly in time between the six fitted expiries as <code>SSVISurface</code> does. <code>vollum.plot.heatmap(surface)</code> draws the same view.</figcaption>
+        </figure>
+      </div>
+      <p class="note">The charts on this page are computed in your browser from the fit Vollum prints in its README (ρ = −0.6931, η = 1.105, γ = 0.4015, with its forwards and at-the-money vols), using the formulas in Vollum's source. They reproduce its printed output: 289 quotes, rms error 0.16 and worst 0.49 vol points, and quantiles of 4,315, 4,901 and 5,257 for 19 March 2027. The sample chain is synthetic.</p>
+    </div>
+  </section>
+
+  <section class="band tint" id="models" aria-labelledby="models-h">
+    <div class="wrap">
+      <p class="kicker">The models</p>
+      <h2 id="models-h">Methods from the papers, checked against the papers</h2>
+      <p class="lead">Every formula cites its source, and every test compares against a value you can look up: a textbook table, a worked example in the paper, or a 60-digit reference computed with <code>mpmath</code>.</p>
+      <div class="models">
+        <article>
+          <p class="tag">Pricing and implied vol</p>
+          <h3>Black–Scholes and Black-76</h3>
+          <p class="api">black76_price · implied_vol_black76 · black76_greeks</p>
+          <div class="eq"><math display="block"><mi>C</mi><mo>=</mo><mi>D</mi><mrow><mo>(</mo><mi>F</mi><mi>N</mi><mo>(</mo><msub><mi>d</mi><mn>1</mn></msub><mo>)</mo><mo>−</mo><mi>K</mi><mi>N</mi><mo>(</mo><msub><mi>d</mi><mn>2</mn></msub><mo>)</mo><mo>)</mo></mrow></math></div>
+          <p>Prices and eleven Greeks, up to speed, zomma, color and ultima, vectorized over any broadcastable inputs. Implied vol takes two Householder steps from a rational first guess; a price with no vol returns <code>nan</code>, or raises and says why.</p>
+          <p class="ref">P. Jäckel, "Let's Be Rational", <i>Wilmott</i>, 2015.</p>
+        </article>
+        <article>
+          <p class="tag">One expiry</p>
+          <h3>Raw SVI</h3>
+          <p class="api">RawSVI · fit_svi · NaturalSVI · JumpWingsSVI</p>
+          <div class="eq"><math display="block"><mi>w</mi><mo>(</mo><mi>k</mi><mo>)</mo><mo>=</mo><mi>a</mi><mo>+</mo><mi>b</mi><mrow><mo>[</mo><mi>ρ</mi><mo>(</mo><mi>k</mi><mo>−</mo><mi>m</mi><mo>)</mo><mo>+</mo><msqrt><msup><mrow><mo>(</mo><mi>k</mi><mo>−</mo><mi>m</mi><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mi>σ</mi><mn>2</mn></msup></msqrt><mo>]</mo></mrow></math></div>
+          <p>Total implied variance against log-moneyness. The fit is quasi-explicit: the three linear parameters are solved exactly for each pair of the other two, so it needs no starting guess. Natural and jump-wings forms convert exactly.</p>
+          <p class="ref">Gatheral (2004); Zeliade Systems (2009); Gatheral and Jacquier (2014), lemmas 3.1 and 3.2.</p>
+        </article>
+        <article>
+          <p class="tag">Every expiry at once</p>
+          <h3>SSVI</h3>
+          <p class="api">fit_ssvi · SSVISurface · PowerLawPhi · HestonLikePhi</p>
+          <div class="eq"><math display="block"><mi>w</mi><mo>(</mo><mi>k</mi><mo>,</mo><mi>θ</mi><mo>)</mo><mo>=</mo><mfrac><mi>θ</mi><mn>2</mn></mfrac><mrow><mo>[</mo><mn>1</mn><mo>+</mo><mi>ρ</mi><mi>φ</mi><mi>k</mi><mo>+</mo><msqrt><msup><mrow><mo>(</mo><mi>φ</mi><mi>k</mi><mo>+</mo><mi>ρ</mi><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><mn>1</mn><mo>−</mo><msup><mi>ρ</mi><mn>2</mn></msup></msqrt><mo>]</mo></mrow></math></div>
+          <p>Fitted to the whole chain with θ rising by construction, and the parameters held inside the paper's conditions, so the surface is free of static arbitrage at the fitted expiries and every date between them.</p>
+          <p class="ref">Gatheral and Jacquier, <i>Quantitative Finance</i>, 2014, theorems 4.1 and 4.2.</p>
+        </article>
+        <article>
+          <p class="tag">New in 0.3</p>
+          <h3>SVI surfaces</h3>
+          <p class="api">SVISurface.from_smiles</p>
+          <p>Joins smiles fitted one expiry at a time into a surface, checking each slice for butterfly arbitrage and each pair for calendar arbitrage, then fills the dates between by mixing call prices at the same log-moneyness. Smiles that cross in the wings are refused by name.</p>
+          <p class="ref">Gatheral and Jacquier (2014), section 5.3.</p>
+        </article>
+        <article>
+          <p class="tag">New in 0.3</p>
+          <h3>SABR</h3>
+          <p class="api">SABR(alpha, beta, rho, nu).vol(forward, strike, expiry)</p>
+          <p>Hagan et al.'s Black-76 implied volatility for the SABR model, with parameter checks and <code>to_dict</code> and <code>from_dict</code>, matched to a 60-digit reference. The formula is an expansion, so it can imply a negative density at low strikes and long expiries; the docs say where.</p>
+          <p class="ref">Hagan, Kumar, Lesniewski and Woodward, <i>Wilmott</i>, 2002.</p>
+        </article>
+        <article>
+          <p class="tag">What the market expects</p>
+          <h3>Risk-neutral density</h3>
+          <p class="api">surface.density(expiry) · Density.quantile</p>
+          <div class="eq"><math display="block"><mi>p</mi><mo>(</mo><mi>K</mi><mo>)</mo><mo>=</mo><mfrac><mn>1</mn><mi>D</mi></mfrac><mfrac><mrow><msup><mo>∂</mo><mn>2</mn></msup><mi>C</mi></mrow><mrow><mo>∂</mo><msup><mi>K</mi><mn>2</mn></msup></mrow></mfrac></math></div>
+          <p>Worked out from the smile's own derivatives rather than by differencing prices, with its distribution function and quantiles. A flat smile gives back Black's lognormal to a relative 1e−12.</p>
+          <p class="ref">Breeden and Litzenberger, <i>Journal of Business</i>, 1978.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="checks" aria-labelledby="checks-h">
+    <div class="wrap">
+      <p class="kicker">Arbitrage checks</p>
+      <h2 id="checks-h">A smile can look fine and still allow arbitrage</h2>
+      <p class="lead">Vollum checks any surface you give it, not only its own, and reports the exact strikes where it fails. Static arbitrage comes in two kinds, and it finds both.</p>
+      <div class="checks">
+        <div>
+          <h3>Butterfly: a negative density</h3>
+          <div class="eq"><math display="block"><mi>g</mi><mo>(</mo><mi>k</mi><mo>)</mo><mo>=</mo><msup><mrow><mo>(</mo><mn>1</mn><mo>−</mo><mfrac><mrow><mi>k</mi><msup><mi>w</mi><mo>′</mo></msup></mrow><mrow><mn>2</mn><mi>w</mi></mrow></mfrac><mo>)</mo></mrow><mn>2</mn></msup><mo>−</mo><mfrac><msup><msup><mi>w</mi><mo>′</mo></msup><mn>2</mn></msup><mn>4</mn></mfrac><mrow><mo>(</mo><mfrac><mn>1</mn><mi>w</mi></mfrac><mo>+</mo><mfrac><mn>1</mn><mn>4</mn></mfrac><mo>)</mo></mrow><mo>+</mo><mfrac><msup><mi>w</mi><mo>″</mo></msup><mn>2</mn></mfrac><mo>≥</mo><mn>0</mn></math></div>
+          <p>Durrleman's condition, scanned across the whole smile and refined to the roots. This smile from Gatheral and Jacquier's paper has positive variance and gentle wings, yet its density is negative between two strikes.</p>
+          <figure class="chart">
+            <svg id="vogt" height="300" role="img" aria-label="Durrleman's g for the Vogt smile: it dips below zero between log-moneyness 0.6424 and 1.2569, falling to -0.03286 at 0.8793."></svg>
+          </figure>
+          <pre class="out">vogt = vl.RawSVI(a=-0.0410, b=0.1331, rho=0.3060, m=0.3586, sigma=0.4153)
+print(vogt.check_arbitrage(forward=4850.0))
+# Butterfly arbitrage.
+#   g falls to -0.03286 at k = 0.8793, negative on
+#     k from 0.6424 to 1.2569 (strikes 9,220.11 to 17,045.59)</pre>
+        </div>
+        <div>
+          <h3>Calendar: smiles that cross</h3>
+          <div class="eq"><math display="block"><mfrac><mrow><mo>∂</mo><mi>w</mi><mo>(</mo><mi>k</mi><mo>,</mo><mi>t</mi><mo>)</mo></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac><mo>≥</mo><mn>0</mn></math></div>
+          <p>Total variance must never fall as expiry lengthens. Fit each expiry of the sample chain on its own and every smile passes the butterfly check, yet two pairs cross in the right wing. The SSVI surface, fitted to all six at once, has no crossings.</p>
+          <div class="art" style="margin:0">
+            <img class="day" src="assets/art/calendar-light.svg" width="1280" height="600" alt="Total variance by expiry on the sample chain. Fitted one expiry at a time, 2 of 5 pairs of smiles cross, which is calendar arbitrage; the SSVI surface fitted to all expiries at once has no crossings.">
+            <img class="night" src="assets/art/calendar-dark.svg" width="1280" height="600" alt="Total variance by expiry on the sample chain. Fitted one expiry at a time, 2 of 5 pairs of smiles cross, which is calendar arbitrage; the SSVI surface fitted to all expiries at once has no crossings.">
+          </div>
+          <pre class="out">smiles = [vl.fit_svi(vols, expiry=e) for e in vols.expiries]
+print(vl.check_calendar(smiles))
+# Calendar arbitrage between 2 of 5 pairs of expiries.
+#   2027-04-16 to 2027-06-18: total variance falls for every k above 0.5318, and by more the further out the wing goes.
+#   2027-09-17 to 2027-12-17: total variance falls for every k above 1.1708, and by more the further out the wing goes.</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band tint" id="accuracy" aria-labelledby="accuracy-h">
+    <div class="wrap">
+      <p class="kicker">Accuracy</p>
+      <h2 id="accuracy-h">Every claim on this page is a test that runs on every commit</h2>
+      <p class="lead">On Linux, macOS and Windows, with Python 3.12, 3.13 and 3.14. Property tests draw thousands of random inputs per run, across strikes, expiries and vols that span many orders of magnitude.</p>
+      <div class="art">
+        <img class="day" src="assets/art/accuracy-light.svg" width="1280" height="600" alt="Scatter of 1,200 round-trip implied volatility errors, all far below the 1e-12 test tolerance">
+        <img class="night" src="assets/art/accuracy-dark.svg" width="1280" height="600" alt="Scatter of 1,200 round-trip implied volatility errors, all far below the 1e-12 test tolerance">
+      </div>
+      <div class="split">
+        <div>
+          <h3>What the tests check</h3>
+          <div class="tbl">
+            <table class="stack">
+              <thead><tr><th>What is checked</th><th>Against</th><th>Tolerance</th></tr></thead>
+              <tbody id="acc"></tbody>
+            </table>
+          </div>
+          <p class="note" style="margin-top:12px">ε is machine epsilon; h and t are the scaled moneyness and volatility of Jäckel's paper.</p>
+        </div>
+        <div>
+          <h3>How fast</h3>
+          <div class="tbl">
+            <table>
+              <thead><tr><th>Task</th><th class="r">Median</th></tr></thead>
+              <tbody id="bench"></tbody>
+            </table>
+          </div>
+          <p class="note" style="margin-top:12px">Vollum 0.1.0 with NumPy 2.5.5 and SciPy 1.18.1 on a 4-core Intel Xeon under Linux, 14 December 2026, against vollib 1.0.11 and QuantLib 1.44 called one option at a time. Largest vol error on 10,000 options: Vollum 1e−15, vollib 2e−15, QuantLib 5e−12.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="start" aria-labelledby="start-h">
+    <div class="wrap start">
+      <div>
+        <p class="kicker">Quickstart</p>
+        <h2 id="start-h">Install it and fit a surface</h2>
+        <p class="lead" style="margin-bottom:24px">Vollum needs Python 3.12 or later. NumPy, SciPy and Narwhals come with it; Matplotlib is optional, for the charts.</p>
+        <div class="code">
+          <div class="code-head"><span>Shell</span><button type="button" class="copy" data-for="c-install">Copy</button></div>
+          <pre id="c-install">pip install vollum            # or: uv add vollum
+pip install "vollum[plot]"    # with Matplotlib, for the charts</pre>
+        </div>
+        <ul class="links">
+          <li><a href="docs/getting-started/quickstart.html">Quickstart <span>what each step returns</span></a></li>
+          <li><a href="docs/getting-started/quickstart-polars.html">Quickstart with Polars <span>no pandas at all</span></a></li>
+          <li><a href="docs/tutorial/raw-chain-to-surface.html">Tutorial <span>one chain, raw quotes to density</span></a></li>
+          <li><a href="docs/guide/surface-from-scratch.html">The long read <span>a surface from scratch</span></a></li>
+          <li><a href="docs/how-to/index.html">How-to guides <span>clean, read, choose, plot</span></a></li>
+          <li><a href="docs/explanation/index.html">Theory <span>the mathematics and its sources</span></a></li>
+          <li><a href="docs/reference/index.html">API reference <span>every public function</span></a></li>
+        </ul>
+      </div>
+      <div>
+        <div class="code">
+          <div class="code-head"><span>Python · from a raw chain to an arbitrage-free surface</span><button type="button" class="copy" data-for="c-main">Copy</button></div>
+          <pre id="c-main" class="py">import datetime as dt
+import vollum as vl
+from vollum.data import sample_chain
+
+chain = sample_chain().clean(max_age=dt.timedelta(minutes=15))
+print(chain.report)
+# Kept 634 of 691 quotes. Dropped 57:
+#    1 crossed (bid above ask)
+#   47 zero bid
+#    8 stale
+#    1 duplicate
+
+curve = vl.forwards(chain)  # forward and discount factor for each expiry
+vols = vl.implied_vol(chain, curve)
+surface = vl.fit_ssvi(vols)  # every expiry at once
+print(surface)
+# SSVI surface, power-law curvature: rho=-0.6931, eta=1.105, gamma=0.4015.
+# Fitted to 289 quotes; rmse 0.16 vol points, worst 0.49.
+
+print(surface.check_arbitrage())
+# No static arbitrage at the 6 fitted expiries: every smile passes Durrleman's condition, and total variance rises with the expiry at every strike.
+# The parameters meet Gatheral and Jacquier's conditions, so expiries in between are free of static arbitrage too.
+
+print(round(float(surface.vol(4800.0, "2027-05-21")), 4))  # between two expiries
+# 0.2018
+
+density = surface.density("2027-03-19")
+print(density.quantile([0.1, 0.5, 0.9]).round())
+# [4315. 4901. 5257.]
+
+import vollum.plot
+vollum.plot.heatmap(surface)  # the whole surface, in the house style</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band tint" id="roadmap" aria-labelledby="roadmap-h">
+    <div class="wrap">
+      <p class="kicker">Roadmap</p>
+      <h2 id="roadmap-h">Three releases in, four to a stable 1.0</h2>
+      <p class="lead">Each release keeps one theme. Vollum is alpha software, so names may still change before 1.0, and every change is listed in the <a href="https://github.com/SrikarNarra16/vollum/blob/main/CHANGELOG.md">changelog</a>.</p>
+      <ol class="road" id="road"></ol>
+      <p class="note scope">Out of scope: exotic pricing, market-data services, paid data and trading systems.</p>
+    </div>
+  </section>
+
+  <section class="band" id="contribute" aria-labelledby="contribute-h">
+    <div class="wrap">
+      <p class="kicker">Contribute</p>
+      <h2 id="contribute-h">Built to be easy to contribute to</h2>
+      <p class="lead">A first pull request is welcome whether you are a quant, a student or someone who simply likes careful numerical code.</p>
+      <div class="contrib">
+        <div><strong>uv sync</strong><p>Setup is one command. It installs a supported Python if you lack one, creates the environment and installs every development tool.</p></div>
+        <div><strong>Five parts</strong><p>Every <code>good first issue</code> states the goal, the files to touch, the test to write, a paper or book to read, and a rough time estimate.</p></div>
+        <div><strong>48 hours</strong><p>Every pull request gets a first review within 48 hours, with suggestions as diffs you can accept in one click. Sound work is merged the same week.</p></div>
+      </div>
+      <p class="thanks">Every feature in 0.2 and 0.3 came from Vollum's first outside contributor, Shashank Singh (<a href="https://github.com/ShashankS1011">@ShashankS1011</a>). Thank you, Shashank.</p>
+      <div class="split" style="margin-top:40px">
+        <ul class="links" style="margin:0">
+          <li><a href="https://github.com/SrikarNarra16/vollum/blob/main/CONTRIBUTING.md">Contributing guide <span>setup, the four checks, review</span></a></li>
+          <li><a href="https://github.com/SrikarNarra16/vollum/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Good first issues <span>on GitHub</span></a></li>
+          <li><a href="https://github.com/SrikarNarra16/vollum/issues">All open issues <span>models, loaders, charts</span></a></li>
+          <li><a href="https://github.com/SrikarNarra16/vollum/discussions">Discussions <span>questions and ideas</span></a></li>
+          <li><a href="https://github.com/SrikarNarra16/vollum/blob/main/CODE_OF_CONDUCT.md">Code of conduct <span>how we work together</span></a></li>
+        </ul>
+        <div>
+          <h3>Citing Vollum</h3>
+          <p style="font-size:16px">If Vollum helps your research, cite it with <a href="https://github.com/SrikarNarra16/vollum/blob/main/CITATION.cff">CITATION.cff</a>; GitHub's "Cite this repository" button formats it for you. Please also cite the method you relied on:</p>
+          <ol class="refs">
+            <li>P. Jäckel, "Let's Be Rational", <i>Wilmott</i> 2015(75), 40–53. <a href="https://doi.org/10.1002/wilm.10395">doi:10.1002/wilm.10395</a></li>
+            <li>J. Gatheral and A. Jacquier, "Arbitrage-free SVI volatility surfaces", <i>Quantitative Finance</i> 14(1), 59–71, 2014. <a href="https://doi.org/10.1080/14697688.2013.819986">doi:10.1080/14697688.2013.819986</a></li>
+            <li>D. T. Breeden and R. H. Litzenberger, "Prices of state-contingent claims implicit in option prices", <i>Journal of Business</i> 51(4), 621–651, 1978. <a href="https://doi.org/10.1086/296025">doi:10.1086/296025</a></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div>
+      <div class="mark">Vollum<span>0.3.0</span></div>
+      <p>Arbitrage-free implied volatility surfaces for Python. BSD 3-Clause licence.</p>
+      <p>Set in Source Serif 4 and IBM Plex, both under the SIL Open Font License.</p>
+    </div>
+    <div>
+      <ul>
+        <li><a href="docs/index.html">Documentation</a></li>
+        <li><a href="https://github.com/SrikarNarra16/vollum">GitHub</a></li>
+        <li><a href="https://pypi.org/project/vollum/">PyPI</a></li>
+        <li><a href="https://github.com/SrikarNarra16/vollum/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="docs/benchmarks.html">Benchmarks</a></li>
+        <li><a href="https://github.com/SrikarNarra16/vollum/blob/main/LICENSE">Licence</a></li>
+        <li><a href="https://github.com/SrikarNarra16/vollum/blob/main/SECURITY.md">Security</a></li>
+        <li><a href="https://github.com/SrikarNarra16/vollum/blob/main/GOVERNANCE.md">Governance</a></li>
+        <li><a href="https://github.com/SrikarNarra16/vollum/blob/main/CITATION.cff">Cite</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="vollum-math.js"></script>
+<script src="site.js"></script>
+<script src="fx.js"></script>
+</body>
+</html>

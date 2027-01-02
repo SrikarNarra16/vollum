@@ -4,6 +4,19 @@ Every change a user could notice is listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Vollum uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html) from 1.0 onward.
 
+## Unreleased
+
+### Added
+
+- A website at <https://srikarnarra16.github.io/vollum/>, built from `site/`:
+  the pipeline, the models and the arbitrage checks, with the sample chain's fit,
+  its densities and the whole surface drawn live in the browser.
+
+### Changed
+
+- The documentation moved to <https://srikarnarra16.github.io/vollum/docs/>.
+  Every old address sends you on to the same page at its new one.
+
 ## 0.3.0
 
 The first model beyond SVI, surfaces built from SVI slices, a choice of weights

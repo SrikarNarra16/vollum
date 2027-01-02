@@ -17,8 +17,9 @@ dist/
 coverage.xml
 htmlcov/
 
-# The docs build
+# The docs build, and the site put together from it
 docs/_build/
+_site/
 docs/jupyter_execute/
 
 # Fonts are downloaded for the banner script, not committed (see assets/fonts/README.md)
