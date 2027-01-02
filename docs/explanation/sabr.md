@@ -67,6 +67,48 @@ strikes = np.array([80.0, 90.0, 100.0, 110.0, 120.0])
 model.vol(forward=100.0, strike=strikes, expiry=1.0)
 ```
 
+## Fitting
+
+Desks rarely fit all four parameters. One expiry barely tells {math}`\beta` apart from
+{math}`\rho`, since both tilt the smile, so {math}`\beta` is chosen by convention (0.5
+and 1 are common) and {math}`\alpha`, {math}`\rho` and {math}`\nu` are fitted.
+{func}`~vollum.fit_sabr` follows West (2005): for any {math}`\rho` and {math}`\nu` it
+solves the at-the-money formula above, a cubic in {math}`\alpha`, for its smallest
+positive root, so the fitted smile passes exactly through the at-the-money quote. It then
+fits {math}`\rho` and {math}`\nu` to the rest of the smile by least squares in implied
+volatility, with {math}`|\rho| \le 0.999` and {math}`0 \le \nu \le 10`.
+
+Where no strike sits exactly at the forward, the at-the-money vol is interpolated linearly
+in log-moneyness between the nearest quotes on either side. `rmse` and `max_error` are in
+volatility units: 0.01 is one vol point.
+
+```{code-cell} ipython3
+true = vl.SABR(alpha=2.0, beta=0.5, rho=-0.4, nu=0.7)
+strikes = 100.0 * np.exp(np.linspace(-0.4, 0.4, 21))
+prices = vl.black76_price(100.0, strikes, 1.0, true.vol(100.0, strikes, 1.0))
+chain = vl.OptionChain.from_arrays(
+    valuation="2027-01-04",
+    expiry="2028-01-04",
+    strike=strikes,
+    kind="call",
+    bid=prices,
+    ask=prices,
+)
+curve = vl.ForwardCurve(
+    valuation="2027-01-04",
+    expiry=["2028-01-04"],
+    forward=[100.0],
+    discount=[1.0],
+    pairs=[0],
+)
+smile = vl.fit_sabr(vl.implied_vol(chain, curve, quotes="all"), beta=0.5)
+smile
+```
+
+On a real chain, {func}`~vollum.forwards` gives the curve and the default
+`quotes="otm"` keeps the out-of-the-money side; pass `weights="vega"` or
+`weights="spread"` to weight quotes as {func}`~vollum.quote_weights` describes.
+
 ## When to use SABR rather than SVI
 
 - **SABR** ties skew and at-the-money level to the forward via {math}`\beta`, so traders
@@ -82,6 +124,8 @@ model.vol(forward=100.0, strike=strikes, expiry=1.0)
 
 - Hagan, P. S., Kumar, D., Lesniewski, A. S., and Woodward, D. E. (2002). Managing
   smile risk. *Wilmott Magazine*, 2002(9), 84–108. <https://wilmott.com/?p=3482>
+- West, G. (2005). Calibration of the SABR model in illiquid markets. *Applied
+  Mathematical Finance*, 12(4), 371–385. <https://doi.org/10.1080/13504860500148672>
 - Obłój, J. (2007). Fine-tune your smile: correction to Hagan et al.
   <https://arxiv.org/abs/0708.0998>
 - Lee, R. W. (2004). The moment formula for implied volatility at extreme strikes.
