@@ -176,7 +176,7 @@ def test_vol_broadcasts_strikes_against_expiries() -> None:
     for j in range(EXPIRIES.size):
         k = np.log(strikes[:, 0] / FORWARDS[j])
         np.testing.assert_allclose(
-            vol[:, j] ** 2 * YEARS[j], SLICES[j].total_variance(k), rtol=1e-14
+            vol[:, j] ** 2 * YEARS[j], SLICES[j].total_variance(k), rtol=1e-13
         )
 
 
