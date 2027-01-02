@@ -4,7 +4,13 @@ Every change a user could notice is listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Vollum uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html) from 1.0 onward.
 
-## Unreleased
+## 0.3.0
+
+The first model beyond SVI, surfaces built from SVI slices, a choice of weights
+in the fits, and two charts that show a whole surface at once. Every feature in
+this release came from Shashank Singh
+([@ShashankS1011](https://github.com/ShashankS1011)). Nothing from 0.2 was
+removed or renamed.
 
 ### Added
 

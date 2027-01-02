@@ -1,6 +1,6 @@
 """Vollum: arbitrage-free implied volatility surfaces for Python.
 
-Version 0.2 covers the whole road from a raw option chain to a checked surface:
+Version 0.3 covers the whole road from a raw option chain to a checked surface:
 
 - Black-76 and Black–Scholes prices and Greeks to third order, and vectorized
   implied volatility by Jäckel's "Let's Be Rational" with a bracketed fallback.
@@ -8,11 +8,14 @@ Version 0.2 covers the whole road from a raw option chain to a checked surface:
   what it dropped and why.
 - Forwards and discount factors for each expiry from put–call parity, and a check
   of every call–put pair against them.
-- A raw SVI fit for each expiry, in raw, natural or jump-wings parameters, and a
-  butterfly arbitrage check of the fitted smile.
+- A raw SVI fit for each expiry, in raw, natural or jump-wings parameters, weighted
+  equally, by vega or by bid–ask spread, and a butterfly arbitrage check of the
+  fitted smile.
+- An SVI surface that joins fitted smiles across expiries without adding arbitrage.
 - An SSVI surface fitted across every expiry at once, free of static arbitrage by
   construction, with a calendar arbitrage check between expiries.
 - The risk-neutral density at any expiry, exactly from the smile's derivatives.
+- SABR implied volatility by Hagan et al.'s formula.
 - A sample chain to try it all on (:mod:`vollum.data`) and plots in the house style
   (:mod:`vollum.plot`, with the ``plot`` extra).
 
@@ -62,7 +65,7 @@ from vollum.svi import (
     quote_weights,
 )
 
-__version__ = "0.3.0.dev0"
+__version__ = "0.3.0"
 
 __all__ = [
     "SABR",

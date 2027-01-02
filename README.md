@@ -17,7 +17,7 @@ style fit for a research note. It is written in NumPy and SciPy, typed
 throughout, and tested against published values and arbitrary-precision
 references.
 
-**Status.** Vollum 0.2 is the current release. The whole road from a raw chain
+**Status.** Vollum 0.3 is the current release. The whole road from a raw chain
 to an arbitrage-free surface works and is tested: implied volatility, cleaning,
 forwards, SVI and SSVI fits, arbitrage checks, the risk-neutral density and
 charts. It is alpha software, so names may still change before 1.0; every
@@ -80,9 +80,18 @@ how-to guides, the theory with its references, and every public function.
 - **A sample chain** of 691 quotes across six expiries, with the faults real
   data has, to learn on and test against. It is synthetic, so it carries no
   licence beyond Vollum's own.
+- **Weights in the fits**: every quote counts equally by default, or pass
+  `weights="vega"` to fit in option price, or `weights="spread"` to let tightly
+  quoted strikes lead.
+- **SVI surfaces** that join smiles fitted one expiry at a time and fill the dates
+  between them without adding arbitrage, by Gatheral and Jacquier's call-price
+  mixing. Smiles that cross in the wings are refused by name.
+- **SABR** implied volatility by Hagan et al.'s formula, checked against a
+  60-digit reference.
 - **Charts** of a smile against its quotes, of total variance across expiries,
-  and of the density, in the Vollum house style by day and by night.
-  Matplotlib stays optional: `pip install "vollum[plot]"`.
+  of the density, and of the whole surface as a heatmap or in 3D, in the Vollum
+  house style by day and by night. Matplotlib stays optional:
+  `pip install "vollum[plot]"`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SrikarNarra16/vollum/main/assets/readme/divider-dark.svg">
@@ -275,10 +284,11 @@ print(vogt.check_arbitrage(forward=4850.0))
 | Version | What it adds |
 | --- | --- |
 | 0.1 Core | Prices, Greeks and implied vol; chain cleaning and forwards; SVI per expiry and SSVI across expiries; butterfly and calendar arbitrage checks; risk-neutral density; smile, total variance and density charts; a sample dataset; documentation |
-| 0.2 Parameterizations (this release) | Natural and jump-wings SVI, a put–call parity check, third-order Greeks, Polars in every guide |
-| 0.3 Models | SABR, extended SSVI, data loaders |
-| 0.4 Dynamics | Heston calibration, Dupire local volatility, an optional Numba backend, conda-forge |
-| 0.5 Products | Variance swaps, a VIX-style index, sticky-strike and sticky-delta scenarios |
+| 0.2 Parameterizations | Natural and jump-wings SVI, a put–call parity check, third-order Greeks, Polars in every guide |
+| 0.3 Models (this release) | SABR implied vol, SVI surfaces between expiries, vega and spread weights in the fits, heatmap and 3D surface charts |
+| 0.4 Models, continued | Extended SSVI, SABR calibration, Cboe and Deribit data loaders |
+| 0.5 Dynamics | Heston calibration, Dupire local volatility, an optional Numba backend, conda-forge |
+| 0.6 Products | Variance swaps, a VIX-style index, sticky-strike and sticky-delta scenarios |
 | 1.0 Stable | A frozen API, complete docs, a deprecation policy and a paper for the Journal of Open Source Software |
 
 Out of scope: exotic pricing, market-data services, paid data and trading systems.
