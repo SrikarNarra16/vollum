@@ -11,6 +11,7 @@ implied-volatility
 forwards
 svi
 ssvi
+essvi
 sabr
 density
 references
@@ -22,6 +23,7 @@ references
 | [Forwards from put–call parity](forwards.md) | Which forward and discount factor do the quotes themselves agree on? |
 | [SVI and butterfly arbitrage](svi.md) | How is one expiry's smile described, and when does it imply a negative density? |
 | [SSVI and calendar arbitrage](ssvi.md) | How do the smiles of all expiries fit together without contradicting each other? |
+| [Extended SSVI](essvi.md) | What if the skew should change from one expiry to the next? |
 | [SABR implied volatility](sabr.md) | How do Hagan et al.'s four stochastic volatility parameters generate a smile? |
 | [The risk-neutral density](density.md) | What do option prices say about where the underlying will be? |
 | [References](references.md) | Every source these pages and the code rely on |

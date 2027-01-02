@@ -4,6 +4,17 @@ Every change a user could notice is listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Vollum uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html) from 1.0 onward.
 
+## Unreleased
+
+Work toward 0.4.
+
+### Added
+
+- `fit_essvi()`, `ESSVISurface` and `ESSVISlice`: extended SSVI of Hendriks and
+  Martini (2019), a skew for each expiry, fitted slice by slice inside the conditions
+  for no static arbitrage and interpolated between slices as Corbetta et al. (2019)
+  propose ([#21](https://github.com/SrikarNarra16/vollum/issues/21)).
+
 ## 0.3.0
 
 The first model beyond SVI, surfaces built from SVI slices, a choice of weights

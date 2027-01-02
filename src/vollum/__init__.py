@@ -14,6 +14,8 @@ Version 0.3 covers the whole road from a raw option chain to a checked surface:
 - An SVI surface that joins fitted smiles across expiries without adding arbitrage.
 - An SSVI surface fitted across every expiry at once, free of static arbitrage by
   construction, with a calendar arbitrage check between expiries.
+- An extended SSVI surface whose skew varies with expiry, fitted slice by slice inside
+  the no-arbitrage conditions.
 - The risk-neutral density at any expiry, exactly from the smile's derivatives.
 - SABR implied volatility by Hagan et al.'s formula.
 - A sample chain to try it all on (:mod:`vollum.data`) and plots in the house style
@@ -44,6 +46,7 @@ from vollum.black import (
 )
 from vollum.chain import CleaningReport, OptionChain
 from vollum.density import Density
+from vollum.essvi import ESSVISlice, ESSVISurface, fit_essvi
 from vollum.forward import ForwardCurve, ParityReport, check_parity, forwards
 from vollum.iv import (
     ImpliedVolError,
@@ -75,6 +78,8 @@ __all__ = [
     "CalendarReport",
     "CleaningReport",
     "Density",
+    "ESSVISlice",
+    "ESSVISurface",
     "ForwardCurve",
     "Greeks",
     "HestonLikePhi",
@@ -98,6 +103,7 @@ __all__ = [
     "check_calendar",
     "check_parity",
     "durrleman_g",
+    "fit_essvi",
     "fit_ssvi",
     "fit_svi",
     "forwards",
