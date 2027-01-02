@@ -18,6 +18,9 @@ source, it is listed here too.
 - Delbourgo, R. and Gregory, J. A. (1985). Shape preserving piecewise rational
   interpolation. *SIAM Journal on Scientific and Statistical Computing*, 6(4), 967–976.
   <https://doi.org/10.1137/0906065>
+- Corbetta, J., Cohort, P., Laachir, I. and Martini, C. (2019). Robust calibration and
+  arbitrage-free interpolation of SSVI slices. *Decisions in Economics and Finance*,
+  42(2), 665–677. <https://doi.org/10.1007/s10203-019-00249-8>
 - Durrleman, V. (2010). From implied to spot volatilities. *Finance and Stochastics*,
   14(2), 157–177. <https://doi.org/10.1007/s00780-009-0112-1>
 - Gatheral, J. (2004). A parsimonious arbitrage-free implied volatility parameterization
@@ -30,6 +33,8 @@ source, it is listed here too.
   *Quantitative Finance*, 14(1), 59–71. <https://doi.org/10.1080/14697688.2013.819986>
 - Hagan, P. S., Kumar, D., Lesniewski, A. S., and Woodward, D. E. (2002). Managing
   smile risk. *Wilmott Magazine*, 2002(9), 84–108. <https://wilmott.com/?p=3482>
+- Hendriks, S. and Martini, C. (2019). The extended SSVI volatility surface. *Journal of
+  Computational Finance*, 22(5), 25–39. <https://doi.org/10.21314/JCF.2019.365>
 - Huber, P. J. (1964). Robust estimation of a location parameter. *Annals of
   Mathematical Statistics*, 35(1), 73–101. <https://doi.org/10.1214/aoms/1177703732>
 - Jäckel, P. (2015). Let's be rational. *Wilmott*, 2015(75), 40–53.

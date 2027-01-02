@@ -159,12 +159,27 @@ surface_spread = vl.fit_ssvi(vols, weights="spread")
 round(100 * surface_vega.rmse, 3), round(100 * surface_spread.rmse, 3)
 ```
 
+## When the skew changes with the expiry
+
+SSVI's one skew is a compromise when the front expiries want a steeper skew than the
+back ones, as on most index surfaces. {func}`~vollum.fit_essvi` fits extended SSVI, which
+gives each expiry its own skew and keeps SSVI's guarantee of no static arbitrage, at the
+cost of three numbers per expiry and a fit that runs one expiry at a time. Reach for it
+when SSVI misses in a pattern that changes with the expiry, rather than for one expiry
+alone; [Extended SSVI](../explanation/essvi.md) gives the conditions.
+
+```{code-cell} ipython3
+extended = vl.fit_essvi(vols)
+round(100 * extended.rmse, 3), round(100 * surface.rmse, 3)
+```
+
 ## When to use which
 
 | You need | Use |
 | --- | --- |
 | A surface to price or hedge across expiries | SSVI |
 | A density or vol at a date between expiries | SSVI |
+| A surface whose skew flattens or steepens with the expiry | Extended SSVI |
 | The closest possible fit to one expiry | SVI, then {meth}`~vollum.SVISmile.check_arbitrage` |
 | Smiles whose skew changes sign or shape across expiries | SVI for each, then {func}`~vollum.check_calendar` |
 | A starting point for a model of your own | Either; the [theory pages](../explanation/index.md) give the conditions |
